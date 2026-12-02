@@ -227,6 +227,7 @@ svg.i .dim { opacity: .3; }
 .dlg .meta { color: #9aa1b5; font-size: 14px; margin-top: 4px; }
 .dlg p { color: #c3c8d6; margin-bottom: 18px; }
 .dlg .acts { display: flex; flex-wrap: wrap; }
+.dlg .acts { max-height: 400px; overflow-y: auto; padding: 6px; margin: -6px; }
 .dlg .acts .btn { margin: 6px 10px 0 0; }
 .dlg .bar { margin: 6px 0 14px; }
 #toasts { position: absolute; right: 36px; bottom: 30px; width: 420px; z-index: 500; }

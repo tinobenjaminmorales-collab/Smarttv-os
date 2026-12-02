@@ -45,10 +45,10 @@ Pulsa el botón **Inicio (🏠)** del mando. La TV pregunta qué usar: elige **S
 |---|---|
 | La TV no muestra el archivo .apk | Formatea el pendrive en **FAT32** desde el ordenador y vuelve a copiarlo. |
 | No encuentro un gestor de archivos | Busca en las apps de la TV «Archivos», «Media», «USB» o «File». |
-| Dice «Aplicación no instalada» | Si ya tenías una versión anterior, desinstálala primero (Ajustes → Aplicaciones → SmartLife OS → Desinstalar) e instala la nueva. |
+| Dice «Aplicación no instalada» | Si instalaste la versión 1.0, desinstálala una vez (Ajustes → Aplicaciones → SmartLife OS → Desinstalar). Desde la 2.0 las actualizaciones se instalan encima sin desinstalar. |
 | Dice «Instalación bloqueada» | Activa **Orígenes desconocidos** (paso 3). |
 | Quiero volver al inicio original | Ajustes de Android → Aplicaciones → SmartLife OS → **Borrar valores predeterminados**, y pulsa Inicio. |
 
 ## Para actualizar
 
-Repite los pasos 1, 2 y 4 con el archivo nuevo. Si la TV dice «Aplicación no instalada», desinstala la versión anterior primero.
+Repite los pasos 1, 2 y 4 con el archivo nuevo: se instala encima y conserva tus ajustes.

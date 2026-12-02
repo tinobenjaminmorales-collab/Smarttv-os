@@ -26,7 +26,8 @@ import java.util.zip.ZipInputStream;
 /**
  * Catálogo de la Tienda.
  *
- * Fuente por defecto: el repositorio de F-Droid (apps libres y gratuitas).
+ * Fuentes por defecto: F-Droid, su archivo de versiones antiguas (muchas funcionan en
+ * Android 4.4) e IzzyOnDroid. Todas son apps gratuitas.
  * Se descarga index-v1.jar, se lee el JSON en streaming (sin cargarlo entero en memoria)
  * y se guardan solo las apps que tienen una versión compatible con ESTA TV:
  * Android 4.4 (API 19) y la arquitectura de su procesador.
@@ -59,24 +60,57 @@ final class Store {
         }
     }
 
-    static void refresh(final MainActivity act, final String repoUrl) {
+    /**
+     * Descarga uno o varios catálogos (separados por comas o saltos de línea) y los combina:
+     * de cada app se queda la versión más nueva que funciona en esta TV.
+     */
+    static void refresh(final MainActivity act, final String repoList) {
         if (busy) return;
         busy = true;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    String repo = repoUrl.trim();
-                    while (repo.endsWith("/")) repo = repo.substring(0, repo.length() - 1);
-                    JSONArray apps = repo.toLowerCase(Locale.US).endsWith(".json") ? simple(repo) : fdroid(act, repo);
+                    List<String> repos = new ArrayList<String>();
+                    for (String r : repoList.split("[,\\n]")) {
+                        r = r.trim();
+                        while (r.endsWith("/")) r = r.substring(0, r.length() - 1);
+                        if (r.length() > 0) repos.add(r);
+                    }
+                    if (repos.isEmpty()) throw new IOException("No hay ningún catálogo configurado.");
+                    Map<String, JSONObject> merged = new HashMap<String, JSONObject>();
+                    Exception firstError = null;
+                    int ok = 0;
+                    for (int i = 0; i < repos.size(); i++) {
+                        String repo = repos.get(i);
+                        try {
+                            JSONArray apps = repo.toLowerCase(Locale.US).endsWith(".json") ? simple(repo)
+                                    : fdroid(act, repo, i * 100 / repos.size(), 100 / repos.size());
+                            for (int k = 0; k < apps.length(); k++) {
+                                JSONObject a = apps.getJSONObject(k);
+                                JSONObject cur = merged.get(a.getString("p"));
+                                if (cur == null || a.optInt("vc") > cur.optInt("vc")) {
+                                    if (cur != null && a.optString("i").length() == 0) a.put("i", cur.optString("i"));
+                                    merged.put(a.getString("p"), a);
+                                }
+                            }
+                            ok++;
+                        } catch (Exception e) {
+                            if (firstError == null) firstError = e;
+                        }
+                    }
+                    if (ok == 0) throw firstError;
+                    JSONArray all = new JSONArray();
+                    for (JSONObject a : merged.values()) all.put(a);
                     JSONObject out = new JSONObject();
-                    out.put("repo", repoUrl);
+                    out.put("repo", repoList);
                     out.put("time", System.currentTimeMillis());
-                    out.put("apps", apps);
+                    out.put("apps", all);
+                    out.put("sources", ok);
                     FileOutputStream fo = new FileOutputStream(cache(act));
                     fo.write(out.toString().getBytes("UTF-8"));
                     fo.close();
-                    act.sendEvent("store", "{\"state\":\"ready\",\"count\":" + apps.length() + "}");
+                    act.sendEvent("store", "{\"state\":\"ready\",\"count\":" + all.length() + "}");
                 } catch (Exception e) {
                     JSONObject o = new JSONObject();
                     try {
@@ -127,12 +161,12 @@ final class Store {
         long size;
     }
 
-    private static JSONArray fdroid(final MainActivity act, String repo) throws Exception {
+    private static JSONArray fdroid(final MainActivity act, String repo, int base, int span) throws Exception {
         HttpURLConnection c = Net.open(repo + "/index-v1.jar");
         final long total = c.getContentLength();
         Map<String, Meta> meta = new HashMap<String, Meta>();
         Map<String, Pkg> best = new HashMap<String, Pkg>();
-        InputStream raw = new Progress(c.getInputStream(), total, act);
+        InputStream raw = new Progress(c.getInputStream(), total, act, base, span);
         try {
             ZipInputStream zin = new ZipInputStream(raw);
             ZipEntry e;
@@ -262,19 +296,22 @@ final class Store {
     private static final class Progress extends FilterInputStream {
         private final long total;
         private final MainActivity act;
+        private final int base, span;
         private long read;
         private int last = -1;
 
-        Progress(InputStream in, long total, MainActivity act) {
+        Progress(InputStream in, long total, MainActivity act, int base, int span) {
             super(in);
             this.total = total;
             this.act = act;
+            this.base = base;
+            this.span = span;
         }
 
         private void count(int n) {
             if (n <= 0 || total <= 0) return;
             read += n;
-            int pct = (int) Math.min(99, read * 100 / total);
+            int pct = (int) Math.min(99, base + read * span / total);
             if (pct / 5 != last) {
                 last = pct / 5;
                 act.sendEvent("store", "{\"state\":\"loading\",\"pct\":" + (last * 5) + "}");

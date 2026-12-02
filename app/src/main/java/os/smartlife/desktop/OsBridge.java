@@ -622,6 +622,115 @@ public class OsBridge {
     @JavascriptInterface
     public void showKeyboard() { act.showKeyboard(); }
 
+    /* ======================== entradas de TV (HDMI, cable, AV) ========================
+       Android 4.4 no tiene una forma estándar de cambiar de entrada: cada fabricante
+       lo hace con su propia app de TV. Aquí se busca esa app y se abre; la persona
+       puede elegir en Ajustes qué pantalla de esa app abre cada botón. */
+
+    private static final String[][] KNOWN_TV = {
+        { "com.mstar.tv.tvplayer.ui", "com.mstar.tv.tvplayer.ui.RootActivity" },
+        { "com.mediatek.wwtv.tvcenter", "com.mediatek.wwtv.tvcenter.nav.TurnkeyUiMainActivity" },
+        { "com.droidlogic.tvsource", null },
+        { "com.amlogic.tvsource", null },
+        { "com.realtek.tv", null },
+        { "com.realtek.tvplayer", null },
+        { "com.hisilicon.tvui", null },
+        { "com.cvte.tv.app", null },
+        { "com.tcl.tv", null }
+    };
+    private static final String[] TV_WORDS = { "tvplayer", "tvcenter", "tvsource", "inputsource", "livetv", "tvui", "wwtv", "mstar.tv", "droidlogic", "atv", "dtv", "hdmi", "source", "input" };
+    private static final String[] TV_LABELS = { "tv", "fuente", "source", "input", "entrada", "hdmi", "canales", "cable" };
+
+    private int tvScore(String pkg, String label) {
+        String p = pkg.toLowerCase(Locale.US), l = label == null ? "" : label.toLowerCase(Locale.US);
+        int sc = 0;
+        for (String[] k : KNOWN_TV) if (p.equals(k[0])) sc += 10;
+        for (String w : TV_WORDS) if (p.contains(w)) sc += 3;
+        for (String w : TV_LABELS) if (l.equals(w) || l.startsWith(w + " ") || l.endsWith(" " + w) || l.contains(w)) sc += 2;
+        return sc;
+    }
+
+    /** Pantallas de apps que parecen la app de TV del fabricante, de más a menos probable. */
+    @JavascriptInterface
+    public String tvApps() {
+        List<JSONObject> out = new ArrayList<JSONObject>();
+        try {
+            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_ACTIVITIES)) {
+                if (pi.activities == null || pi.packageName.equals(act.getPackageName())) continue;
+                String appLabel = String.valueOf(pi.applicationInfo.loadLabel(pm));
+                int base = tvScore(pi.packageName, appLabel);
+                if (base < 3) continue;
+                for (ActivityInfo ai : pi.activities) {
+                    if (!ai.exported || !ai.enabled) continue;
+                    String al = String.valueOf(ai.loadLabel(pm));
+                    String shortCls = ai.name.substring(ai.name.lastIndexOf('.') + 1);
+                    int sc = base + tvScore("", al) + (shortCls.toLowerCase(Locale.US).contains("root") || shortCls.toLowerCase(Locale.US).contains("main") ? 2 : 0);
+                    JSONObject o = new JSONObject();
+                    o.put("pkg", pi.packageName);
+                    o.put("cls", ai.name);
+                    o.put("app", appLabel);
+                    o.put("label", al.equals(appLabel) ? shortCls : al);
+                    o.put("score", sc);
+                    out.add(o);
+                }
+            }
+        } catch (Exception ignored) { }
+        Collections.sort(out, new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject a, JSONObject b) { return b.optInt("score") - a.optInt("score"); }
+        });
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < out.size() && i < 40; i++) arr.put(out.get(i));
+        return arr.toString();
+    }
+
+    /** Abre la app de TV del fabricante (la conocida o la más probable). Devuelve "ok:Nombre" o "none". */
+    @JavascriptInterface
+    public String openTv(String kind) {
+        for (String[] k : KNOWN_TV) {
+            Intent i;
+            if (k[1] != null) {
+                i = new Intent(Intent.ACTION_MAIN);
+                i.setComponent(new ComponentName(k[0], k[1]));
+            } else {
+                i = pm.getLaunchIntentForPackage(k[0]);
+            }
+            if (i == null || i.resolveActivity(pm) == null) continue;
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return "ok:" + pm.getApplicationLabel(pm.getApplicationInfo(k[0], 0));
+            } catch (Exception ignored) { }
+        }
+        try {
+            JSONArray c = new JSONArray(tvApps());
+            for (int n = 0; n < c.length(); n++) {
+                JSONObject o = c.getJSONObject(n);
+                if (o.optInt("score") < 5) break;
+                Intent i = pm.getLaunchIntentForPackage(o.getString("pkg"));
+                if (i == null) continue;
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return "ok:" + o.getString("app");
+            }
+        } catch (Exception ignored) { }
+        return "none";
+    }
+
+    /** Abre una pantalla concreta de una app (la que la persona asignó a un botón). */
+    @JavascriptInterface
+    public String launchActivity(String pkg, String cls) {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.setComponent(new ComponentName(pkg, cls));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return "ok";
+        } catch (Exception e) {
+            return "error";
+        }
+    }
+
     /* ======================== navegador ======================== */
 
     @JavascriptInterface
@@ -641,4 +750,7 @@ public class OsBridge {
 
     @JavascriptInterface
     public void browserClose() { act.browserClose(); }
+
+    @JavascriptInterface
+    public void browserConfig(String json) { act.browserConfig(json); }
 }

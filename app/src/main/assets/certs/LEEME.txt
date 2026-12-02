@@ -1,3 +1,0 @@
-Pon aquí certificados raíz extra (.pem, .crt, .der o .cer).
-SmartLife OS los usará además de los del sistema para la Tienda y las descargas.
-Ver README: «Webs y descargas que fallan».

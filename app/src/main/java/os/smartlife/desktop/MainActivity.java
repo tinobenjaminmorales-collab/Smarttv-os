@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
+import android.net.http.SslCertificate;
+import android.net.http.SslError;
 import android.net.ConnectivityManager;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -15,18 +18,23 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * SmartLife OS · TV.
@@ -233,6 +241,70 @@ public class MainActivity extends Activity {
         return pageNavJs;
     }
 
+    /* Preferencias del navegador (las cambia os.js desde Ajustes → Navegador). */
+    private volatile boolean brAdblock = true, brMobile = true, brNoImages = false;
+    private volatile int brTextZoom = 100;
+    private Set<String> adHosts;
+    private final Set<String> sslOk = new HashSet<String>();
+    private static final String UA_MOBILE = "Mozilla/5.0 (Linux; Android 4.4.4; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/33.0.0.0 Mobile Safari/537.36";
+    private static final String UA_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/33.0.0.0 Safari/537.36";
+
+    private Set<String> adHosts() {
+        if (adHosts != null) return adHosts;
+        Set<String> s = new HashSet<String>();
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("os/adblock.txt"), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.length() > 0 && !line.startsWith("#")) s.add(line.toLowerCase(java.util.Locale.US));
+            }
+            r.close();
+        } catch (Exception ignored) { }
+        adHosts = s;
+        return s;
+    }
+
+    /** ¿El servidor es (o cuelga de) un dominio de publicidad o rastreo conocido? */
+    private boolean isAd(String url) {
+        try {
+            String host = Uri.parse(url).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(java.util.Locale.US);
+            Set<String> ads = adHosts();
+            while (true) {
+                if (ads.contains(host)) return true;
+                int dot = host.indexOf('.');
+                if (dot < 0 || host.indexOf('.', dot + 1) < 0) return false;
+                host = host.substring(dot + 1);
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    void browserConfig(final String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            brAdblock = o.optBoolean("adblock", true);
+            brMobile = o.optBoolean("mobile", true);
+            brNoImages = o.optBoolean("noimg", false);
+            brTextZoom = o.optInt("text", 100);
+        } catch (JSONException ignored) { }
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() { if (browser != null) applyBrowserSettings(); }
+        });
+    }
+
+    private void applyBrowserSettings() {
+        WebSettings s = browser.getSettings();
+        s.setUserAgentString(brMobile ? UA_MOBILE : UA_DESKTOP);
+        s.setLoadsImagesAutomatically(!brNoImages);
+        s.setTextZoom(brTextZoom);
+    }
+
+    @SuppressWarnings("deprecation")
     private void ensureBrowser() {
         if (browser != null) return;
         browser = new WebView(this);
@@ -241,11 +313,18 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setSupportZoom(false);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setMediaPlaybackRequiresUserGesture(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setRenderPriority(WebSettings.RenderPriority.HIGH);
+        s.setSaveFormData(false);
+        applyBrowserSettings();
         browser.setBackgroundColor(Color.WHITE);
+        browser.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         browser.setVisibility(View.GONE);
         browser.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -256,6 +335,39 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith("http://") || url.startsWith("https://")) return false;
                 return true; // enlaces raros (intent:, market:, file:) no se abren aquí
+            }
+
+            /* Bloqueo de anuncios y rastreadores: menos descargas, páginas mucho más ágiles. */
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, String url) {
+                if (brAdblock && isAd(url)) return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                return null;
+            }
+
+            /* Certificados que Android 4.4 no conoce: se verifican de nuevo con las raíces modernas. */
+            @Override
+            public void onReceivedSslError(final WebView v, final SslErrorHandler handler, final SslError error) {
+                if (error.getPrimaryError() != SslError.SSL_UNTRUSTED) { handler.cancel(); reportSsl(error.getUrl()); return; }
+                Bundle b = SslCertificate.saveState(error.getCertificate());
+                final byte[] leaf = b == null ? null : b.getByteArray("x509-certificate");
+                final Uri u = Uri.parse(error.getUrl());
+                final String host = u.getHost();
+                final int port = u.getPort() > 0 ? u.getPort() : 443;
+                final String key = host + ":" + java.util.Arrays.hashCode(leaf == null ? new byte[0] : leaf);
+                synchronized (sslOk) { if (sslOk.contains(key)) { handler.proceed(); return; } }
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final boolean ok = host != null && Net.sameTrustedCert(host, port, leaf);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (ok) { synchronized (sslOk) { sslOk.add(key); } handler.proceed(); }
+                                else { handler.cancel(); reportSsl(error.getUrl()); }
+                            }
+                        });
+                    }
+                }).start();
             }
 
             @Override
@@ -269,6 +381,12 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(browser, new FrameLayout.LayoutParams(10, 10));
+    }
+
+    private void reportSsl(String url) {
+        JSONObject o = new JSONObject();
+        try { o.put("url", url); } catch (JSONException ignored) { }
+        sendEvent("brssl", o.toString());
     }
 
     private void reportBrowser(boolean loading) {
@@ -331,6 +449,8 @@ public class MainActivity extends Activity {
                 if ("back".equals(cmd) && browser.canGoBack()) browser.goBack();
                 else if ("fwd".equals(cmd) && browser.canGoForward()) browser.goForward();
                 else if ("reload".equals(cmd)) browser.reload();
+                else if ("zoomin".equals(cmd)) browser.zoomIn();
+                else if ("zoomout".equals(cmd)) browser.zoomOut();
             }
         });
     }

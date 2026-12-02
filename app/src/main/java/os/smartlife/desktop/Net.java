@@ -94,6 +94,33 @@ final class Net {
         }
     }
 
+    /**
+     * Para el navegador: el WebView de Android 4.4 solo conoce los certificados del sistema
+     * y rechaza webs con certificados modernos (p. ej. Let's Encrypt). Aquí se vuelve a
+     * conectar al mismo servidor con la verificación completa de SmartLife (sistema + raíces
+     * modernas de assets/certs, comprobando también el nombre del servidor) y se compara el
+     * certificado obtenido con el que vio el WebView. Solo si es el mismo se considera válido.
+     */
+    static boolean sameTrustedCert(String host, int port, byte[] leafFromWebView) {
+        if (leafFromWebView == null || factory == null) return false;
+        HttpsURLConnection c = null;
+        try {
+            c = (HttpsURLConnection) new URL("https", host, port, "/").openConnection();
+            c.setSSLSocketFactory(factory);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            c.setRequestMethod("HEAD");
+            c.setInstanceFollowRedirects(false);
+            c.connect();
+            java.security.cert.Certificate[] chain = c.getServerCertificates();
+            return chain.length > 0 && java.util.Arrays.equals(chain[0].getEncoded(), leafFromWebView);
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** Mensaje entendible para la persona a partir de un error de red. */
     static String explain(Exception e) {
         String m = String.valueOf(e.getMessage());

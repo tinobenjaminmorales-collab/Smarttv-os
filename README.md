@@ -8,12 +8,13 @@ filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se mane
 
 | Pantalla | Qué hace |
 |---|---|
-| **Barra lateral** | Buscar, Inicio, Aplicaciones, Tienda, Navegador, Multimedia, Ajustes y Energía. Se despliega con nombres al entrar con ◀. |
+| **Entradas de la TV** | Botones **TV / Cable, HDMI 1, HDMI 2, HDMI 3 y AV** en la primera fila de Inicio y en la barra lateral. Abren la app de TV del fabricante; en Ajustes → Entradas de TV puedes asignar a cada botón la pantalla exacta y probarla. |
+| **Barra lateral** | Buscar, Inicio, TV / Cable, Aplicaciones, Tienda, Navegador, Multimedia, Ajustes y Energía. Se despliega con nombres al entrar con ◀. |
 | **Inicio** | Banner destacado que rota solo (saludo, «Continuar» con la última app, Tienda, una foto tuya, Navegador). Pestañas *Para ti*, *Aplicaciones* y *Multimedia*. Filas: Recientes, Tus aplicaciones, Favoritos de la web, Fotos y vídeos, Recomendadas en la Tienda. |
 | **Tus aplicaciones** | Fila con el color de cada app (sacado de su icono). Al seleccionar una, crece y muestra su nombre. Con **OK mantenido** o **Menú**: Abrir, Mover (◀ ▶), Quitar de Inicio, Información de la app y Desinstalar. Las apps nuevas se añaden solas al final. |
 | **Aplicaciones** | Todas las apps instaladas, ordenables por A–Z, más usadas o recientes. |
-| **Tienda** | Catálogo de apps gratuitas de F-Droid, **filtrado a las que funcionan en Android 4.4 y en el procesador de tu TV**. Categorías, búsqueda, ficha de cada app, descarga con progreso, instalación, actualizaciones y desinstalación. También instala .apk desde un USB o desde una dirección web. |
-| **Navegador** | Barra de direcciones, atrás, adelante, recargar, inicio, favoritos (★) e historial. Las páginas se recorren con las flechas: el foco salta entre enlaces y botones, y si no hay nada en esa dirección, la página se desplaza. |
+| **Tienda** | Tres catálogos de apps gratuitas combinados (F-Droid, su archivo de versiones antiguas e IzzyOnDroid), **filtrados a las que funcionan en Android 4.4 y en el procesador de tu TV**. Categorías, búsqueda, ficha de cada app, descarga con progreso, instalación, actualizaciones y desinstalación. También instala .apk desde un USB o desde una dirección web. |
+| **Navegador** | Optimizado para la TV: **bloquea anuncios y rastreadores**, pide la **versión móvil** de las webs (más ligera), modo **ahorro de datos** sin imágenes, tamaño de texto y zoom. Barra de direcciones, atrás, adelante, recargar, favoritos (★) e historial. Las páginas se recorren con las flechas: el foco salta entre enlaces y botones, y si no hay nada en esa dirección, la página se desplaza. |
 | **Multimedia** | Vídeos, fotos y música encontrados en la memoria y los USB (con miniaturas), y un explorador de carpetas. Reproductor y visor a pantalla completa con controles que se ocultan solos, presentación de fotos y teclas multimedia del mando. |
 | **Buscar** | Busca a la vez en tus apps, en la Tienda y en internet. |
 | **Ajustes** | Color de acento, tamaño de la interfaz, animaciones, modo ligero, reloj 24 h, red, volumen, catálogo de la Tienda, apps y sistema (memoria, almacenamiento, restablecer). |
@@ -72,16 +73,18 @@ Para instalar apps desde la Tienda, Android también necesita **Orígenes descon
 **Volver al launcher original:** Ajustes de Android → Aplicaciones → SmartLife OS →
 **Borrar valores predeterminados**, y pulsa Inicio.
 
-## Webs y descargas que fallan
+## Webs y descargas con certificados modernos (resuelto)
 
-Android 4.4 no reconoce el certificado raíz **ISRG Root X1** de Let's Encrypt, que usan muchísimas webs.
-Esas páginas (y descargas de esos servidores) pueden fallar con un error de seguridad. Hay dos soluciones,
-sin desactivar la seguridad:
+Android 4.4 no reconoce algunos certificados raíz modernos, como el **ISRG Root X1** de Let's Encrypt,
+que usan muchísimas webs. **SmartLife OS ya trae esos certificados** (`app/src/main/assets/certs/`,
+copiados del almacén oficial de Mozilla) y los usa sin que tengas que hacer nada:
 
-1. **En la TV (arregla también el navegador):** descarga `isrgrootx1.der` desde la web de Let's Encrypt
-   (letsencrypt.org/certificates) en un USB, y en la TV ve a Ajustes de Android → Seguridad →
-   **Instalar desde almacenamiento**. Android 4.4 pedirá un PIN o patrón de bloqueo para guardarlo.
-2. **Al compilar (solo Tienda y descargas):** copia ese certificado en `app/src/main/assets/certs/`.
+- **Tienda y descargas:** se conectan con TLS 1.2 y confían en esas raíces además de las del sistema.
+- **Navegador:** cuando Android 4.4 rechaza un certificado que no conoce, SmartLife vuelve a conectar con
+  el servidor, verifica el certificado con esas raíces modernas y comprueba que sea **el mismo** que recibió
+  la página. Solo entonces la abre. Si el certificado es realmente inválido, la página no se abre.
+
+La verificación de seguridad **nunca se desactiva**.
 
 ## Limitaciones de Android 4.4
 
@@ -90,7 +93,8 @@ sin desactivar la seguridad:
 | Las apps de Android no pueden abrirse dentro de la interfaz. | Se abren a pantalla completa; al salir vuelves a SmartLife. |
 | Apagar o reiniciar requiere permisos de sistema. | Se intenta con root; si no hay, se explica y se ofrecen los ajustes de Android. |
 | Algunos formatos de vídeo no se reproducen en el WebView. | El reproductor ofrece «Abrir con otra app». |
-| La mayoría de apps modernas ya no funcionan en 4.4. | La Tienda solo muestra las que sí funcionan en tu TV. |
+| La mayoría de apps modernas ya no funcionan en 4.4, y Google Play ya no da soporte a Android 4.4. | La Tienda combina tres catálogos y solo muestra las apps que sí funcionan en tu TV. |
+| Android 4.4 no tiene una forma estándar de cambiar de entrada HDMI. | Los botones abren la app de TV del fabricante; puedes asignar la pantalla exacta de cada entrada. Si tu TV no permite elegir la entrada desde fuera, usa el botón Fuente o Input del mando. |
 | La página web va en una capa nativa encima de la interfaz. | Al abrir la barra lateral, un menú o un diálogo, la página se oculta un momento. |
 
 ## Estructura

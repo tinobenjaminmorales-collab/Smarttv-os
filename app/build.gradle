@@ -12,10 +12,23 @@ android {
         minSdk 19
         // 22 evita los permisos en tiempo de ejecución de Android 6+; en 4.4 no cambia nada.
         targetSdk 22
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '2.0'
         // Los iconos vectoriales se convierten a PNG para Android 4.4.
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi']
+    }
+
+    // Clave fija: así cada versión nueva se instala encima de la anterior sin desinstalar.
+    // Es solo para tu TV; si algún día publicas la app, crea una clave propia y guárdala aparte.
+    signingConfigs {
+        tv {
+            storeFile file('smartlife.jks')
+            storePassword 'smartlife-tv'
+            keyAlias 'smartlife'
+            keyPassword 'smartlife-tv'
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
     }
 
     buildTypes {
@@ -23,8 +36,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Firmado con la clave de depuración para poder instalarlo directamente en la TV.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.tv
         }
     }
 

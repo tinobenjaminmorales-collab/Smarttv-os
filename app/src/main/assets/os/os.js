@@ -109,7 +109,12 @@ var I = {
   tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7"/>',
   history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4M12 8v4.5l3 2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>',
-  shield: '<path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/>'
+  shield: '<path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/>',
+  hdmi: '<path d="M3.5 8.5h17v4.5l-2 2.5h-13l-2-2.5z"/><path d="M7 11.5h10"/>',
+  av: '<circle cx="7" cy="12" r="3"/><circle cx="17" cy="12" r="3"/><path d="M7 9V5M17 9V5"/>',
+  zin: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8 11h6M11 8v6"/>',
+  zout: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8 11h6"/>',
+  block: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>'
 };
 function ic(n, cls) { return '<svg viewBox="0 0 24 24" class="i' + (cls ? ' ' + cls : '') + '">' + (I[n] || I.file) + '</svg>'; }
 function wifiIcon(level) {
@@ -129,7 +134,9 @@ var DEF = {
     { t: 'Buscador', u: 'https://lite.duckduckgo.com/lite/' },
     { t: 'Noticias', u: 'https://news.google.com/?hl=es' }
   ],
-  history: [], recents: [], counts: {}, repo: 'https://f-droid.org/repo'
+  history: [], recents: [], counts: {}, inputs: {},
+  br: { adblock: true, mobile: true, noimg: false, text: 100 },
+  repos: 'https://f-droid.org/repo, https://f-droid.org/archive, https://apt.izzysoft.de/fdroid/repo'
 };
 var S = loadS();
 function loadS() {
@@ -229,7 +236,7 @@ var mock = {
   },
   storeData: function () {
     if (!mock._store) return '';
-    return JSON.stringify({ repo: S.repo, time: mock._store, apps: MOCK_STORE.map(function (a, i) {
+    return JSON.stringify({ repo: S.repos, sources: 3, time: mock._store, apps: MOCK_STORE.map(function (a, i) {
       return { p: a[0], n: a[1], s: a[2], c: [a[3]], v: '2.' + i, vc: 10 + i, z: 3e6 + i * 7e5, a: '', i: mockSvg(96, 96, tintOf(a[0]), a[1].charAt(0)) };
     }) });
   },
@@ -251,7 +258,10 @@ var mock = {
   cancelDownload: function (id) { mockDl[id] = -1; mockEvent('dl', { id: id, state: 'error', msg: 'Descarga cancelada.' }, 50); },
   installApk: function () { toast('En la TV ahora se abre el instalador de Android.', 'download'); },
   findApks: function () { mockEvent('apks', [{ path: '/mnt/usb_storage/USB_DISK0/juego_cartas.apk', label: 'Juego de cartas', pkg: 'org.cards.game', ver: '1.4', size: 8400000 }], 500); },
-  browserShow: function () {}, browserHide: function () {}, browserGo: function () {}, browserCmd: function () {}, browserFocus: function () {}, browserClose: function () {}
+  browserShow: function () {}, browserHide: function () {}, browserGo: function () {}, browserCmd: function () {}, browserFocus: function () {}, browserClose: function () {}, browserConfig: function () {},
+  tvApps: function () { return JSON.stringify([{ pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.RootActivity', app: 'TV', label: 'RootActivity', score: 17 }, { pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.SourceListActivity', app: 'TV', label: 'Fuente de entrada', score: 15 }]); },
+  openTv: function () { toast('En la TV, aquí se abre la app de TV del fabricante.', 'tv'); return 'ok:TV'; },
+  launchActivity: function () { toast('En la TV, aquí se abre la entrada asignada.', 'tv'); return 'ok'; }
 };
 var SL = native || mock;
 function call(name) {
@@ -337,8 +347,28 @@ var SYS = {
   media: { n: 'Multimedia', i: 'media', c: '#c2410c', run: function () { go('media'); } },
   apps: { n: 'Aplicaciones', i: 'apps', c: '#0f766e', run: function () { go('apps'); } },
   settings: { n: 'Ajustes', i: 'settings', c: '#3f4a5c', run: function () { go('settings'); } },
-  search: { n: 'Buscar', i: 'search', c: '#334155', run: function () { go('search'); } }
+  search: { n: 'Buscar', i: 'search', c: '#334155', run: function () { go('search'); } },
+  tv: { n: 'TV / Cable', i: 'tv', c: '#0e7490', run: function () { openSource('tv'); } },
+  hdmi1: { n: 'HDMI 1', i: 'hdmi', c: '#1e3a8a', run: function () { openSource('hdmi1'); } },
+  hdmi2: { n: 'HDMI 2', i: 'hdmi', c: '#312e81', run: function () { openSource('hdmi2'); } },
+  hdmi3: { n: 'HDMI 3', i: 'hdmi', c: '#4c1d95', run: function () { openSource('hdmi3'); } },
+  av: { n: 'AV', i: 'av', c: '#7c2d12', run: function () { openSource('av'); } }
 };
+var INPUTS = ['tv', 'hdmi1', 'hdmi2', 'hdmi3', 'av'];
+/* Abre una entrada: la pantalla que la persona asignó, o la app de TV del fabricante. */
+function openSource(kind) {
+  closePop();
+  var a = S.inputs[kind], name = SYS[kind].n;
+  if (a && call('launchActivity', a.pkg, a.cls) === 'ok') { addRecent({ k: 'sys:' + kind, t: name }); return; }
+  var r = String(call('openTv', kind) || 'none');
+  if (r.indexOf('ok') === 0) {
+    addRecent({ k: 'sys:' + kind, t: name });
+    if (kind !== 'tv') toast('Si no cambia sola a ' + name + ', pulsa Fuente o Input en el mando. Puedes asignarla en Ajustes → Entradas de TV.', 'tv');
+    return;
+  }
+  dialog('<h3>No encontré la app de TV</h3><p>Elige en Ajustes qué app de la TV abre ' + esc(name) + '. También puedes usar el botón Fuente o Input del mando.</p>',
+    [{ l: 'Configurar entradas', i: 'settings', pri: true, fn: function () { secCur = 'inputs'; go('settings'); } }, { l: 'Cerrar', i: 'close' }]);
+}
 function entry(key) {
   if (key.indexOf('sys:') === 0) {
     var s = SYS[key.slice(4)];
@@ -458,7 +488,7 @@ function reveal(e) {
     }
     y = clamp(y, 0, Math.max(0, v.offsetHeight - vh));
     if (y !== v._y) { v._y = y; setTf(v, 'translateY(' + (-y) + 'px)'); }
-  }
+  } else if (!t && e.scrollIntoViewIfNeeded) e.scrollIntoViewIfNeeded(false);
 }
 function isTyping() { var a = D.activeElement; return !!(a && a.tagName === 'INPUT'); }
 function ok() {
@@ -527,7 +557,7 @@ D.addEventListener('contextmenu', function (e) { var f = closest(e.target, 'f');
    Páginas
    ========================================================= */
 var PAGES = {}, homeDirty = false;
-var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['apps', 'Aplicaciones', 'apps'], ['store', 'Tienda', 'store'],
+var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['tv', 'TV / Cable', 'tv'], ['apps', 'Aplicaciones', 'apps'], ['store', 'Tienda', 'store'],
   ['browser', 'Navegador', 'browser'], ['media', 'Multimedia', 'media'], ['settings', 'Ajustes', 'settings']];
 function go(id, opt) {
   var p = PAGES[id];
@@ -692,6 +722,7 @@ function renderRows(keep) {
   var html = '', i = 0;
   function add(title, cards, sub, names) { if (cards) html += rowHtml(i++, title, cards, sub, names); }
   if (homeTab === 'para') {
+    add('Entradas de la TV', INPUTS.map(function (k) { return appCard('sys:' + k); }).join(''), 'TV por cable, HDMI y AV', true);
     add('Recientes', recentCards());
     add('Tus aplicaciones', S.dock.map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
     add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
@@ -948,9 +979,9 @@ PAGES.store = {
       if (storeState.state === 'loading') html += '<div class="note">' + ic('download') + '<span class="grow">Descargando el catálogo… ' + storeState.pct + '%<div class="bar" style="margin-top:8px"><div style="width:' + storeState.pct + '%"></div></div></span></div>';
       else if (storeState.state === 'error') html += '<div class="note">' + ic('info') + '<span class="grow">No se pudo actualizar el catálogo: ' + esc(storeState.msg || '') + '</span><button class="f btn sm" data-a="refresh">Reintentar</button></div>';
       if (!STORE) {
-        if (storeState.state !== 'loading') html += '<div class="note">' + ic('store') + '<span class="grow">Descarga el catálogo de aplicaciones (unos 10 MB, solo la primera vez y al actualizar).</span><button class="f btn sm pri" data-a="refresh">Descargar catálogo</button></div>';
+        if (storeState.state !== 'loading') html += '<div class="note">' + ic('store') + '<span class="grow">Descarga el catálogo de aplicaciones (unos 30 MB, solo la primera vez y al actualizar; puede tardar unos minutos).</span><button class="f btn sm pri" data-a="refresh">Descargar catálogo</button></div>';
       } else {
-        html += '<div class="note">' + ic('check') + '<span class="grow">' + STORE.apps.length + ' apps compatibles con tu TV · actualizado ' + ago(STORE.time) + ' · ' + esc(domain(STORE.repo)) + '</span><button class="f btn sm" data-a="refresh">' + ic('reload') + '<span>Actualizar</span></button></div>' +
+        html += '<div class="note">' + ic('check') + '<span class="grow">' + STORE.apps.length + ' apps compatibles con tu TV · actualizado ' + ago(STORE.time) + ' · ' + (STORE.sources || 1) + ' catálogos</span><button class="f btn sm" data-a="refresh">' + ic('reload') + '<span>Actualizar</span></button></div>' +
           '<div style="display:flex;padding:0 48px 6px"><input class="f field" data-a="q" style="flex:1" placeholder="Buscar en la Tienda" value="' + esc(storeQuery) + '"></div>';
         var i = 0;
         if (storeQuery) {
@@ -990,7 +1021,7 @@ PAGES.store = {
     afterRows(box);
     $$('[data-a]', box).forEach(function (b) {
       var a = b.getAttribute('data-a');
-      if (a === 'refresh') b.onclick = function () { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repo); PAGES.store.render(true); };
+      if (a === 'refresh') b.onclick = function () { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repos); PAGES.store.render(true); };
       else if (a === 'rescan') b.onclick = function () { APKS = null; PAGES.store.render(true); };
       else if (a === 'q') b._enter = function (v) { storeQuery = v; PAGES.store.render(); focusScope($('.sb .card', el) || $('[data-a="q"]', el)); };
     });
@@ -999,7 +1030,7 @@ PAGES.store = {
   first: function () { return $('.sb .card', this.el) || $('.sb .f', this.el) || $('.toolbar .tab', this.el); },
   onShow: function () {
     loadStore();
-    if (!STORE && storeState.state === 'idle') { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repo); }
+    if (!STORE && storeState.state === 'idle') { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repos); }
     this.render();
   },
   onBack: function () { if (storeQuery) { storeQuery = ''; this.render(); focusScope(); return true; } return false; }
@@ -1232,6 +1263,7 @@ PAGES.browser = {
     el.innerHTML = '<div class="brbar"><button class="f ib" data-a="back">' + ic('back') + '</button><button class="f ib" data-a="fwd">' + ic('fwd') + '</button>' +
       '<button class="f ib" data-a="reload">' + ic('reload') + '</button><button class="f ib" data-a="home">' + ic('home') + '</button>' +
       '<input class="f field" data-a="url" placeholder="Busca o escribe una dirección" spellcheck="false" autocomplete="off">' +
+      '<button class="f ib" data-a="zoomout">' + ic('zout') + '</button><button class="f ib" data-a="zoomin">' + ic('zin') + '</button>' +
       '<button class="f ib" data-a="star">' + ic('star') + '</button></div><div class="brload"></div>' +
       '<div class="brview"><div class="brstart" style="position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden"><div class="vs"></div></div><button class="f brpage" hidden></button></div>';
     var inp = $('[data-a="url"]', el);
@@ -1352,7 +1384,7 @@ PAGES.search = {
    Ajustes
    ========================================================= */
 var ACCENTS = [['#5b8cff', 'Azul'], ['#8b5cf6', 'Violeta'], ['#f472b6', 'Rosa'], ['#fb7185', 'Coral'], ['#f59e0b', 'Ámbar'], ['#22c55e', 'Verde']];
-var SEC = [['look', 'Apariencia', 'palette'], ['net', 'Red', 'browser'], ['sound', 'Sonido', 'vol'], ['store', 'Tienda', 'store'], ['apps', 'Aplicaciones', 'apps'], ['sys', 'Sistema', 'info']];
+var SEC = [['look', 'Apariencia', 'palette'], ['inputs', 'Entradas de TV', 'tv'], ['browser', 'Navegador', 'browser'], ['net', 'Red', 'link'], ['sound', 'Sonido', 'vol'], ['store', 'Tienda', 'store'], ['apps', 'Aplicaciones', 'apps'], ['sys', 'Sistema', 'info']];
 var secCur = 'look';
 PAGES.settings = {
   id: 'settings',
@@ -1382,6 +1414,20 @@ function seRender(keepA) {
       srow('Animaciones', 'Transiciones suaves entre pantallas y al seleccionar.', tgl('anim', S.anim)) +
       srow('Modo ligero', 'Quita sombras y degradados. Úsalo si notas la TV lenta.', tgl('lite', S.lite)) +
       srow('Reloj de 24 horas', '18:30 en lugar de 6:30 p. m.', tgl('h24', S.h24));
+  } else if (secCur === 'inputs') {
+    html += '<p style="color:#9aa1b5;margin:0 0 14px 4px;max-width:640px">Cada botón abre la app de TV del fabricante. Si tu TV tiene una pantalla distinta para cada entrada, elígela aquí y prueba que funcione.</p>';
+    INPUTS.forEach(function (k) {
+      var a = S.inputs[k];
+      html += srow(SYS[k].n, a ? esc(a.app + ' · ' + a.label) : 'Automático: app de TV del fabricante', bt('pick:' + k, 'Elegir', 'apps') + bt('test:' + k, 'Probar', 'play') + (a ? bt('auto:' + k, 'Automático', 'restart') : ''));
+    });
+  } else if (secCur === 'browser') {
+    var tz = '';
+    [90, 100, 125, 150].forEach(function (x) { tz += '<button class="f btn sm' + (S.br.text === x ? ' on' : '') + '" data-a="tz:' + x + '">' + x + '%</button>'; });
+    html += srow('Bloquear anuncios y rastreadores', 'Las páginas cargan mucho más rápido y gastan menos memoria.', tgl('br:adblock', S.br.adblock)) +
+      srow('Pedir la versión móvil de las webs', 'Más ligera y fluida en esta TV. Desactívala si una web se ve incompleta.', tgl('br:mobile', S.br.mobile)) +
+      srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
+      srow('Tamaño del texto', 'Para leer cómodo desde el sofá.', '<span class="seg">' + tz + '</span>') +
+      srow('Borrar historial', S.history.length + ' páginas visitadas.', bt('clearhist', 'Borrar', 'trash'));
   } else if (secCur === 'net') {
     updateNet();
     html += srow(esc(netText(NET)), NET.type === 'wifi' ? 'Intensidad de la señal: ' + ['muy débil', 'débil', 'media', 'buena', 'excelente'][clamp(NET.level || 0, 0, 4)] : '', NET.type === 'wifi' ? wifiIcon(NET.level) : ic(NET.type === 'none' ? 'netoff' : 'ethernet')) +
@@ -1392,10 +1438,10 @@ function seRender(keepA) {
     html += srow('Volumen', 'Volumen general de la TV.', '<button class="f ib" data-a="v-">' + ic('minus') + '</button><span class="val">' + VOL.cur + ' / ' + VOL.max + '</span><button class="f ib" data-a="v+">' + ic('plus') + '</button>') +
       srow('Ajustes de sonido de Android', 'Salida de audio y efectos.', bt('sound', 'Abrir', 'android'));
   } else if (secCur === 'store') {
-    html += srow('Catálogo de apps', 'Repositorio F-Droid o un catálogo .json propio.', '<input class="f field" data-a="repo" style="width:340px;height:44px;font-size:15px" value="' + esc(S.repo) + '" spellcheck="false">') +
+    html += srow('Catálogos de apps', 'Separados por comas: repositorios F-Droid o catálogos .json propios.', '<input class="f field" data-a="repo" style="width:380px;height:44px;font-size:14px" value="' + esc(S.repos) + '" spellcheck="false">') +
       srow('Actualizar el catálogo', STORE ? STORE.apps.length + ' apps · actualizado ' + ago(STORE.time) : 'Todavía no se ha descargado.', bt('refresh', 'Actualizar', 'reload')) +
       srow('Permitir instalar apps', 'Activa «Orígenes desconocidos» en Seguridad de Android para poder instalar.', bt('security', 'Abrir Seguridad', 'shield')) +
-      srow('Webs y descargas que fallan', 'Android 4.4 no reconoce algunos certificados modernos. Lee la guía en el README.', '');
+      srow('Certificados modernos', 'Incluidos: la Tienda, las descargas y el navegador funcionan con webs actuales (Let\u2019s Encrypt y otras).', ic('check'));
   } else if (secCur === 'apps') {
     html += srow('Aplicaciones instaladas', AAPPS.length + ' apps de Android.', bt('apprefresh', 'Actualizar lista', 'reload')) +
       srow('Gestionar aplicaciones', 'Desinstalar, borrar datos o forzar cierre.', bt('appman', 'Abrir', 'android')) +
@@ -1414,13 +1460,27 @@ function seRender(keepA) {
   v._y = 0; setTf(v, 'translateY(0)');
   $$('[data-a]', v).forEach(function (b) { b.onclick = function () { seAct(b.getAttribute('data-a')); }; });
   var rp = $('[data-a="repo"]', v);
-  if (rp) { rp.onclick = null; rp._enter = function (val) { S.repo = val.replace(/^\s+|\s+$/g, '') || DEF.repo; saveS(); toast('Catálogo guardado. Actualízalo para cargarlo.', 'check'); }; }
+  if (rp) { rp.onclick = null; rp._enter = function (val) { S.repos = val.replace(/^\s+|\s+$/g, '') || DEF.repos; saveS(); toast('Catálogos guardados. Actualiza para cargarlos.', 'check'); }; }
   if (keepA) { var k = $('[data-a="' + keepA + '"]', v); if (k) setFocus(k, true); }
+}
+function pickInput(kind) {
+  var list = J(call('tvApps')) || [];
+  if (!list.length) { dialog('<h3>No encontré apps de TV</h3><p>Tu TV no tiene ninguna app que parezca la de TV del fabricante. Usa el botón Fuente o Input del mando.</p>', [{ l: 'Cerrar', i: 'close' }]); return; }
+  dialog('<h3>' + esc(SYS[kind].n) + '</h3><p>Elige la pantalla que abre esta entrada. Las primeras son las más probables. Después pulsa «Probar».</p>',
+    list.map(function (x) {
+      return { l: x.app + ' · ' + x.label, i: 'tv', fn: function () { S.inputs[kind] = { pkg: x.pkg, cls: x.cls, app: x.app, label: x.label }; saveS(); seRender('test:' + kind); toast(SYS[kind].n + ' asignada.', 'check'); } };
+    }).concat([{ l: 'Cancelar', i: 'close' }]));
 }
 function seAct(a) {
   if (a.indexOf('ac:') === 0) { S.accent = a.slice(3); applyLook(); }
   else if (a.indexOf('sc:') === 0) { S.scale = +a.slice(3); applyScale(); }
   else if (a === 'anim' || a === 'lite' || a === 'h24') { S[a] = !S[a]; applyLook(); tick(); }
+  else if (a.indexOf('br:') === 0) { S.br[a.slice(3)] = !S.br[a.slice(3)]; call('browserConfig', JSON.stringify(S.br)); }
+  else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
+  else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
+  else if (a.indexOf('test:') === 0) { openSource(a.slice(5)); return; }
+  else if (a.indexOf('auto:') === 0) { delete S.inputs[a.slice(5)]; }
+  else if (a.indexOf('pick:') === 0) { pickInput(a.slice(5)); return; }
   else if (a === 'v-' || a === 'v+') changeVol(a === 'v+' ? 1 : -1);
   else if (a === 'wifi') call('openSettings', 'wifi');
   else if (a === 'netmore') call('openSettings', 'net');
@@ -1429,7 +1489,7 @@ function seAct(a) {
   else if (a === 'appman') call('openSettings', 'apps');
   else if (a === 'date') call('openSettings', 'date');
   else if (a === 'android') call('openSettings', 'main');
-  else if (a === 'refresh') { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repo); toast('Actualizando el catálogo…', 'download'); }
+  else if (a === 'refresh') { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repos); toast('Actualizando el catálogo…', 'download'); }
   else if (a === 'apprefresh') { loadApps(); homeDirty = true; toast('Lista actualizada.', 'check'); }
   else if (a === 'resetdock') { S.dock = null; loadApps(); homeDirty = true; toast('Fila restablecida.', 'check'); }
   else if (a === 'reload') { W.location.reload(); return; }
@@ -1508,7 +1568,7 @@ function buildShell() {
     '<div id="pop" hidden></div><div id="player" hidden></div><div id="modal" hidden></div><div id="toasts"></div>' +
     '<div id="splash">' + ic('logo') + '<b>SMARTLIFE</b></div><style id="accent"></style>';
   $$('.ri .lb').forEach(function (l) { l.classList.add('fx'); });
-  $$('.ri[data-p]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-p')); }; });
+  $$('.ri[data-p]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-p'); if (p === 'tv') openSource('tv'); else go(p); }; });
   $('.ri[data-a="power"]').onclick = powerMenu;
 }
 function boot() {
@@ -1523,6 +1583,7 @@ function boot() {
   setInterval(updateNet, 30000);
   W.addEventListener('resize', applyScale);
   call('findMedia');
+  call('browserConfig', JSON.stringify(S.br));
   go('home');
   setTimeout(function () {
     var s = $('#splash');
@@ -1584,6 +1645,8 @@ var OS = W.OS = {
       if (!d.loading && d.url) addHistory(d.url, d.title || domain(d.url));
       $('.brpage', el).innerHTML = ic('browser') + '<b>' + esc(BR.title || domain(BR.url)) + '</b><span>OK para usar la página · Atrás: página anterior · Menú: volver a esta barra</span>';
       brStar();
+    } else if (name === 'brssl') {
+      toast('Esta web tiene un certificado de seguridad no válido y no se abrió para protegerte.', 'shield');
     } else if (name === 'brfocus') {
       if (page === PAGES.browser) setFocus($('[data-a="url"]', PAGES.browser.el));
     }
