@@ -1,0 +1,53 @@
+# Compila el APK de SmartLife OS en los servidores de GitHub
+# y lo publica en «Releases» para descargarlo y copiarlo a un pendrive.
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Compilar
+        run: gradle --no-daemon assembleRelease
+
+      - name: Preparar el APK
+        run: cp app/build/outputs/apk/release/app-release.apk SmartLifeOS.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartLifeOS-apk
+          path: SmartLifeOS.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SmartLife OS 1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            ## Cómo instalarlo en la TV
+            1. Descarga **SmartLifeOS.apk** (abajo, en «Assets»).
+            2. Cópialo a un pendrive y conéctalo a la TV.
+            3. Abre el pendrive con el gestor de archivos de la TV y elige SmartLifeOS.apk → Instalar.
+            4. Pulsa el botón Inicio del mando y elige SmartLife OS → Siempre.
+
+            Guía completa con soluciones a problemas: INSTALAR.md en el repositorio.
+          files: SmartLifeOS.apk

@@ -53,7 +53,12 @@ filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se mane
 - **Modo ligero** (quita sombras y degradados) y **animaciones** desactivables.
 - Si Android avisa de poca memoria, se vacían las cachés de imágenes.
 
-## Compilar e instalar
+## Instalar en la TV (fácil)
+
+Sigue la guía **[INSTALAR.md](INSTALAR.md)**: descargas `SmartLifeOS.apk`, lo copias a un pendrive y lo instalas en la TV.
+El APK se compila solo en GitHub (pestaña **Actions**) y se publica en **Releases** cada vez que cambia el código.
+
+## Compilar e instalar (para desarrolladores)
 
 1. Abre la carpeta `smartlife-os` en **Android Studio** y espera a que sincronice.
 2. **Build → Build App Bundle(s) / APK(s) → Build APK(s)**. El APK queda en `app/build/outputs/apk/`.
