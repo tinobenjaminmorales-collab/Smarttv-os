@@ -355,3 +355,27 @@ svg.i .dim { opacity: .3; }
 .ph-ic.logo svg.i { color: #fff; position: relative; }
 .f { cursor: pointer; }
 .fx-places { margin-top: 4px; }
+
+/* =========================================================
+   v6 · Rendimiento máximo (.fast): nada se anima de forma continua,
+   sin sombras con desenfoque ni degradados grandes; solo el movimiento
+   de las filas y el crecimiento de la tarjeta seleccionada.
+   ========================================================= */
+.fast #ambient { display: none; }
+.fast .fx, .fast .slide, .fast .slide .txt, .fast .ri .lb, .fast .tg .k, .fast .dots span { transition: none !important; }
+.fast .slide:not(.on) { display: none; }
+.fast .slide .shade { background-image: none; background: rgba(12,14,20,.45); }
+.fast .slide .txt { -webkit-transform: none; transform: none; }
+.fast *, .fast *:before, .fast *:after { -webkit-animation: none !important; animation: none !important; }
+.fast .card:after, .fast .c-app.logo:before, .fast .ph-ic.logo:before { display: none; }
+.fast .card { transition: -webkit-transform .12s ease-out; transition: transform .12s ease-out; }
+.fast .card.focus { box-shadow: 0 0 0 3px #fff; -webkit-transform: scale(1.07); transform: scale(1.07); }
+.fast .vs, .fast .hs { transition: -webkit-transform .16s ease-out; transition: transform .16s ease-out; }
+.fast #rail .rbg { background-image: none; background: #0c0e14; }
+.fast .tab.on { background-image: none; background: #6366f1; }
+.fast .ri.focus { background-image: none; background: #4f46e5; }
+.fast .row h3:before { background-image: none; background: #818cf8; }
+.fast .btn.pri { background-image: none; }
+.fast .em { box-shadow: none; }
+.fast #pop, .fast .dlg, .fast .toast { box-shadow: none; }
+.fast #splash { background-image: none; }

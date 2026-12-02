@@ -128,7 +128,7 @@ function wifiIcon(level) {
    Ajustes guardados en la TV
    ========================================================= */
 var DEF = {
-  accent: '#5b8cff', anim: true, lite: false, scale: 1, h24: true,
+  accent: '#5b8cff', anim: true, lite: false, fast: true, scale: 1, h24: true,
   dock: null, known: null, bookmarks: [
     { t: 'Wikipedia', u: 'https://es.m.wikipedia.org/' },
     { t: 'Buscador', u: 'https://lite.duckduckgo.com/lite/' },
@@ -324,7 +324,7 @@ function applyIcon(el, v) {
 function pumpIcons() {
   icoBusy = icoQ.length > 0;
   if (!icoBusy) return;
-  for (var n = 0; n < 3 && icoQ.length; n++) {
+  for (var n = 0; n < 6 && icoQ.length; n++) {
     var el = icoQ.shift(), k = el.getAttribute('data-ico');
     if (ICO[k] === undefined) { var p = k.split('|'); ICO[k] = J(call('getAppIcon', p[0], p[1])) || null; }
     applyIcon(el, ICO[k]);
@@ -516,6 +516,16 @@ function setZone(z, prefer) {
   syncBrowser();
 }
 /* desplaza filas y páginas para que lo seleccionado siempre se vea */
+/* posición de un elemento dentro de la pantalla lógica de 1280×720, teniendo en cuenta filas desplazadas */
+function posIn(e) {
+  var x = 0, y = 0, os = $('#os'), n = e;
+  while (n && n !== os) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  n = e.parentNode;
+  while (n && n !== os) { if (n._x) x -= n._x; if (n._y) y -= n._y; n = n.parentNode; }
+  var pg = $('#pages'), k = S.scale || 1;
+  if (pg.contains(e) && k !== 1) { x = 84 + (x - 84) * k; y = y * k; }
+  return { x: x, y: y };
+}
 function offsetIn(e, anc) { var y = 0; while (e && e !== anc) { y += e.offsetTop; e = e.offsetParent; } return y; }
 function reveal(e) {
   var t = closest(e, 'hs');
@@ -546,7 +556,7 @@ function ok() {
   if (!e) { focusScope(); return; }
   if (e.tagName === 'INPUT') { e.focus(); call('showKeyboard'); return; }
   if (playerOpen) osdShow();
-  if (e.classList.contains('card')) { e.classList.add('press'); setTimeout(function () { e.classList.remove('press'); }, 220); }
+  if (!S.fast && e.classList.contains('card')) { e.classList.add('press'); setTimeout(function () { e.classList.remove('press'); }, 220); }
   e.click();
 }
 function back() {
@@ -665,7 +675,7 @@ function go(id, opt) {
     p.build();
   }
   p.el.hidden = false;
-  if (S.anim) { p.el.classList.add('fx'); p.el.classList.add('leave'); p.el.offsetWidth; p.el.classList.remove('leave'); }
+  if (S.anim && !S.fast) { p.el.classList.add('fx'); p.el.classList.add('leave'); p.el.offsetWidth; p.el.classList.remove('leave'); }
   if (p.onShow) p.onShow(opt);
   $$('.ri[data-p]').forEach(function (r) { r.classList.toggle('cur', r.getAttribute('data-p') === id); });
   $('#status').hidden = id === 'browser' || id === 'settings';
@@ -725,7 +735,7 @@ function rowHtml(i, title, cards, sub, names) {
 }
 function afterRows(root, rise) {
   bindCards(root);
-  if (rise && S.anim && !S.lite) riseIn(root);
+  if (rise && S.anim && !S.lite && !S.fast) riseIn(root);
   loadIcons(root);
   loadThumbs(root);
   // nombre de la app bajo la tarjeta seleccionada, como en las TV
@@ -813,6 +823,7 @@ function startHero() {
   clearInterval(heroTimer);
   heroTimer = setInterval(function () {
     if (page !== PAGES.home || playerOpen || modalEl) return;
+    if (S.fast && Date.now() - lastNav < 6000) return;
     showSlide((heroIdx + 1) % heroSlides.length);
   }, 8000);
 }
@@ -970,9 +981,8 @@ function openOptions(el) {
     b.onclick = function () { closePop(); it[2](); };
     pop.appendChild(b);
   });
-  var r = el.getBoundingClientRect(), o = $('#os').getBoundingClientRect();
-  var x = (r.left - o.left) / Z, y = (r.bottom - o.top) / Z + 12;
-  if (y + items.length * 48 + 20 > 700) y = (r.top - o.top) / Z - items.length * 48 - 28;
+  var q = posIn(el), x = q.x, y = q.y + el.offsetHeight + 12;
+  if (y + items.length * 48 + 20 > 700) y = q.y - items.length * 48 - 28;
   pop.style.left = clamp(x, 90, 1280 - 280) + 'px';
   pop.style.top = clamp(y, 10, 700) + 'px';
   pop._from = el;
@@ -1053,7 +1063,7 @@ PAGES.apps = {
     g.innerHTML = l.map(function (a) { var k = 'and:' + a.pkg + '/' + a.cls; return appCard(k, '<span class="gname">' + esc(a.label) + '</span>'); }).join('') || '<div class="empty">No se encontraron aplicaciones.</div>';
     bindCards(g);
     loadIcons(g);
-    if (S.anim && !S.lite) riseIn(g);
+    if (S.anim && !S.lite && !S.fast) riseIn(g);
   },
   first: function () { return $('.grid .card', this.el); },
   onShow: function () { this.render(); }
@@ -1632,7 +1642,8 @@ function seRender(keepA) {
   var el = PAGES.settings.el, v = $('.se-main .vs', el), html = '';
   $$('.sn', el).forEach(function (b) { b.classList.toggle('cur', b.getAttribute('data-s') === secCur); });
   if (secCur === 'look') {
-    html += srow('Color de acento', 'Se usa en indicadores y barras de progreso.', ACCENTS.map(function (c) { return '<button class="f sw' + (S.accent === c[0] ? ' on' : '') + '" data-a="ac:' + c[0] + '" title="' + c[1] + '" style="background:' + c[0] + '"></button>'; }).join(''));
+    html += srow('Rendimiento máximo', 'Recomendado en esta TV: quita los efectos que la hacen ir lenta (fondo animado, brillos, sombras).', tgl('fast', S.fast)) +
+      srow('Color de acento', 'Se usa en indicadores y barras de progreso.', ACCENTS.map(function (c) { return '<button class="f sw' + (S.accent === c[0] ? ' on' : '') + '" data-a="ac:' + c[0] + '" title="' + c[1] + '" style="background:' + c[0] + '"></button>'; }).join(''));
     var sc = '';
     [0.9, 1, 1.1, 1.2].forEach(function (x) { sc += '<button class="f btn sm' + (S.scale === x ? ' on' : '') + '" data-a="sc:' + x + '">' + Math.round(x * 100) + '%</button>'; });
     html += srow('Tamaño de la interfaz', 'Agrándala si ves la TV desde lejos.', '<span class="seg">' + sc + '</span>') +
@@ -1701,7 +1712,7 @@ function pickInput(kind) {
 function seAct(a) {
   if (a.indexOf('ac:') === 0) { S.accent = a.slice(3); applyLook(); }
   else if (a.indexOf('sc:') === 0) { S.scale = +a.slice(3); applyScale(); }
-  else if (a === 'anim' || a === 'lite' || a === 'h24') { S[a] = !S[a]; applyLook(); tick(); }
+  else if (a === 'anim' || a === 'lite' || a === 'h24' || a === 'fast') { S[a] = !S[a]; applyLook(); tick(); if (a === 'fast') renderHome(); }
   else if (a.indexOf('br:') === 0) { S.br[a.slice(3)] = !S.br[a.slice(3)]; call('browserConfig', JSON.stringify(S.br)); }
   else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
   else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
@@ -1759,8 +1770,9 @@ function powerMenu() {
    ========================================================= */
 function applyLook() {
   var r = $('#os');
-  r.classList.toggle('lite', !!S.lite);
+  r.classList.toggle('lite', !!S.lite || !!S.fast);
   r.classList.toggle('anim', !!S.anim);
+  r.classList.toggle('fast', !!S.fast);
   var a = S.accent, st = $('#accent');
   st.textContent = '.ri.cur:before,.bar div,.tg.on,.brload{background:' + a + '}.card.moving{box-shadow:0 0 0 3px ' + a + '}';
   applyScale();
@@ -1770,9 +1782,10 @@ function applyScale() {
   Z = s;
   var os = $('#os');
   // el lienzo de 1280×720 se escala para llenar la pantalla; «Tamaño de la interfaz» agranda el contenido
-  setTf(os, 'scale(' + s + ')');
-  os.style.left = Math.round((vw - 1280 * s) / 2) + 'px';
-  os.style.top = Math.round((vh - 720 * s) / 2) + 'px';
+  setTf(os, '');
+  os.style.zoom = s === 1 ? '' : String(s);
+  os.style.left = Math.round((vw - 1280 * s) / 2 / s) + 'px';
+  os.style.top = Math.round((vh - 720 * s) / 2 / s) + 'px';
   var k = S.scale || 1, pg = $('#pages');
   setTf(pg, k === 1 ? '' : 'scale(' + k + ')');
   pg.style.webkitTransformOrigin = pg.style.transformOrigin = '0 0';
@@ -1809,7 +1822,7 @@ function boot() {
   setInterval(tick, 15000);
   setInterval(updateNet, 30000);
   W.addEventListener('resize', applyScale);
-  call('findMedia');
+  setTimeout(function () { call('findMedia'); }, 4000);
   call('browserConfig', JSON.stringify(S.br));
   go('home');
   setTimeout(function () {

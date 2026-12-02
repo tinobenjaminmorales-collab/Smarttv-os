@@ -37,6 +37,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -78,6 +79,8 @@ public class OsBridge {
     public String getApps() {
         JSONArray out = new JSONArray();
         Set<String> seen = new HashSet<String>();
+        java.util.Map<String, Long> installed = new java.util.HashMap<String, Long>();
+        try { for (PackageInfo pi : pm.getInstalledPackages(0)) installed.put(pi.packageName, pi.firstInstallTime); } catch (Exception ignored) { }
         String[] cats = { Intent.CATEGORY_LAUNCHER, "android.intent.category.LEANBACK_LAUNCHER" };
         for (String c : cats) {
             Intent i = new Intent(Intent.ACTION_MAIN);
@@ -92,7 +95,8 @@ public class OsBridge {
                     o.put("pkg", ai.packageName);
                     o.put("cls", ai.name);
                     o.put("label", String.valueOf(r.loadLabel(pm)));
-                    try { o.put("inst", pm.getPackageInfo(ai.packageName, 0).firstInstallTime); } catch (Exception ignored) { }
+                    Long it = installed.get(ai.packageName);
+                    if (it != null) o.put("inst", it);
                     out.put(o);
                 } catch (JSONException ignored) { }
             }
@@ -100,10 +104,24 @@ public class OsBridge {
         return out.toString();
     }
 
-    /** Icono de la app y un color de fondo sacado del propio icono (para las tarjetas). */
+    /**
+     * Icono de la app y un color de fondo sacado del propio icono (para las tarjetas).
+     * Se dibuja una sola vez y se guarda en la caché como PNG: los siguientes arranques
+     * solo leen el archivo, sin pasar imágenes como texto entre Android y la interfaz.
+     */
     @JavascriptInterface
     public String getAppIcon(String pkg, String cls) {
         try {
+            File dir = new File(act.getCacheDir(), "icons");
+            if (!dir.exists()) dir.mkdirs();
+            String base = (pkg + "_" + cls).replaceAll("[^A-Za-z0-9._-]", "_");
+            File png = new File(dir, base + ".png"), col = new File(dir, base + ".txt");
+            if (png.exists() && col.exists() && png.lastModified() >= lastUpdate(pkg)) {
+                JSONObject o = new JSONObject();
+                o.put("i", Uri.fromFile(png).toString());
+                o.put("c", readSmall(col));
+                return o.toString();
+            }
             Drawable d = pm.getActivityIcon(new ComponentName(pkg, cls));
             int size = 72;
             Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -111,15 +129,35 @@ public class OsBridge {
             d.setBounds(0, 0, size, size);
             d.draw(c);
             String color = tileColor(b);
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            b.compress(Bitmap.CompressFormat.PNG, 100, bo);
+            FileOutputStream fo = new FileOutputStream(png);
+            b.compress(Bitmap.CompressFormat.PNG, 100, fo);
+            fo.close();
             b.recycle();
+            FileOutputStream fc = new FileOutputStream(col);
+            fc.write(color.getBytes("UTF-8"));
+            fc.close();
             JSONObject o = new JSONObject();
-            o.put("i", "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+            o.put("i", Uri.fromFile(png).toString());
             o.put("c", color);
             return o.toString();
         } catch (Exception e) {
             return "";
+        }
+    }
+
+    private long lastUpdate(String pkg) {
+        try { return pm.getPackageInfo(pkg, 0).lastUpdateTime; } catch (Exception e) { return 0; }
+    }
+
+    private static String readSmall(File f) {
+        try {
+            byte[] b = new byte[(int) Math.min(64, f.length())];
+            FileInputStream in = new FileInputStream(f);
+            int n = in.read(b);
+            in.close();
+            return n > 0 ? new String(b, 0, n, "UTF-8") : "#2a2f40";
+        } catch (Exception e) {
+            return "#2a2f40";
         }
     }
 
@@ -368,6 +406,11 @@ public class OsBridge {
             public void run() {
                 Bitmap b = null;
                 try {
+                    File cached = new File(new File(act.getCacheDir(), "thumbs"), Integer.toHexString(path.hashCode()) + "_" + new File(path).lastModified() + ".jpg");
+                    if (cached.exists()) {
+                        act.sendEvent("thumb", "{\"p\":" + JSONObject.quote(path) + ",\"d\":" + JSONObject.quote(Uri.fromFile(cached).toString()) + "}");
+                        return;
+                    }
                     if ("video".equals(kind)) {
                         b = ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND);
                     } else if ("image".equals(kind)) {
@@ -383,14 +426,19 @@ public class OsBridge {
                     }
                     JSONObject r = new JSONObject();
                     r.put("p", path);
+                    File tdir = new File(act.getCacheDir(), "thumbs");
+                    if (!tdir.exists()) tdir.mkdirs();
+                    File tf = new File(tdir, Integer.toHexString(path.hashCode()) + "_" + new File(path).lastModified() + ".jpg");
+                    if (tf.exists()) { r.put("d", Uri.fromFile(tf).toString()); act.sendEvent("thumb", r.toString()); return; }
                     if (b != null) {
                         if (b.getWidth() > 320) {
                             Bitmap sc = Bitmap.createScaledBitmap(b, 320, Math.max(1, b.getHeight() * 320 / b.getWidth()), true);
                             if (sc != b) { b.recycle(); b = sc; }
                         }
-                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                        b.compress(Bitmap.CompressFormat.JPEG, 72, bo);
-                        r.put("d", "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                        FileOutputStream fo = new FileOutputStream(tf);
+                        b.compress(Bitmap.CompressFormat.JPEG, 72, fo);
+                        fo.close();
+                        r.put("d", Uri.fromFile(tf).toString());
                     }
                     act.sendEvent("thumb", r.toString());
                 } catch (Throwable t) {

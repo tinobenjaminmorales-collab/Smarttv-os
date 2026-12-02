@@ -100,7 +100,6 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(11, 11, 12));
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         s.setRenderPriority(WebSettings.RenderPriority.HIGH);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -385,7 +384,6 @@ public class MainActivity extends Activity {
         s.setSaveFormData(false);
         applyBrowserSettings();
         browser.setBackgroundColor(Color.WHITE);
-        browser.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         browser.setVisibility(View.GONE);
         browser.setWebChromeClient(new WebChromeClient() {
             @Override
