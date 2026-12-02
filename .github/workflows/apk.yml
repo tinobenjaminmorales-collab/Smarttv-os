@@ -39,7 +39,7 @@ jobs:
       - name: Descargar Firefox 68 desde Mozilla
         continue-on-error: true
         run: |
-          curl -fL --retry 3 -o Firefox68.apk "https://ftp.mozilla.org/pub/mobile/releases/68.12.0/android-api-16/multi/fennec-68.12.0.multi.android-arm.apk"
+          curl -fL --retry 3 -o Firefox68.apk "https://ftp.mozilla.org/pub/mobile/releases/68.11.0/android-api-16/multi/fennec-68.11.0.multi.android-arm.apk"
           ls -la Firefox68.apk
           mkdir -p app/src/main/assets/bundled
           cp Firefox68.apk app/src/main/assets/bundled/firefox-68.apk

@@ -1097,7 +1097,7 @@ var BROWSERS = ['org.mozilla.fennec_fdroid', 'us.spotco.fennec_dos', 'org.mozill
   'acr.browser.lightning', 'acr.browser.barebones', 'de.baumann.browser', 'com.duckduckgo.mobile.android', 'org.bromite.bromite', 'org.chromium.chrome'];
 /* apps que vienen dentro de SmartLife (no necesitan internet para instalarse) */
 var FIREFOX = { pkg: 'org.mozilla.firefox', n: 'Firefox 68', c: '#ea580c',
-  url: 'https://ftp.mozilla.org/pub/mobile/releases/68.12.0/android-api-16/multi/fennec-68.12.0.multi.android-arm.apk',
+  url: 'https://ftp.mozilla.org/pub/mobile/releases/68.11.0/android-api-16/multi/fennec-68.11.0.multi.android-arm.apk',
   s: 'Navegador oficial de Mozilla. Motor propio, mucho más moderno que el de Android 4.4.' };
 function hasFirefox() { return INSTALLED[FIREFOX.pkg] != null; }
 function useFirefox() { return S.brApp !== 'smartlife' && hasFirefox(); }
