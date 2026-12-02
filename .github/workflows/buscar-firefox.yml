@@ -1,0 +1,38 @@
+# Revisa qué instaladores de Firefox para Android 4.4 publica Mozilla y deja la lista en Releases.
+name: Buscar Firefox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Listar carpetas de Mozilla
+        run: |
+          B=https://ftp.mozilla.org/pub/mobile/releases
+          {
+            echo "== releases (68.x) =="
+            curl -sL "$B/" | grep -o 'href="[^"]*68\.[^"]*"' | sort -u
+            for v in 68.12.0 68.11.0; do
+              echo "== $v =="
+              curl -sL "$B/$v/" | grep -o 'href="[^"]*"' | sort -u
+              for d in android-api-16 android-arm android-api-15; do
+                echo "== $v/$d =="
+                curl -sL "$B/$v/$d/" | grep -o 'href="[^"]*"' | sort -u
+                echo "== $v/$d/multi =="
+                curl -sL "$B/$v/$d/multi/" | grep -o 'href="[^"]*"' | sort -u
+              done
+            done
+          } > firefox-lista.txt 2>&1
+          cat firefox-lista.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: buscar-firefox-${{ github.run_number }}
+          name: Buscar Firefox ${{ github.run_number }}
+          make_latest: false
+          files: firefox-lista.txt
