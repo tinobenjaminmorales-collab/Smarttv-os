@@ -162,6 +162,7 @@ var MOCK_APPS = [
   ['com.android.settings', 'Ajustes de Android', '#475569'], ['com.mirror.cast', 'Duplicar pantalla', '#be185d']
 ];
 var MOCK_STORE = [
+  ['org.schabi.newpipe', 'NewPipe', 'Reproductor de YouTube libre y ligero, sin anuncios.', 'Multimedia'],
   ['org.media.player', 'Reproductor Libre', 'Reproduce casi cualquier formato de vídeo y audio, también desde la red.', 'Multimedia'],
   ['org.tv.podcast', 'Pódcast', 'Escucha y descarga pódcast sin cuenta.', 'Multimedia'],
   ['org.radio.world', 'Radio del Mundo', 'Miles de emisoras de radio por internet.', 'Multimedia'],
@@ -237,7 +238,7 @@ var mock = {
   storeData: function () {
     if (!mock._store) return '';
     return JSON.stringify({ repo: S.repos, sources: 3, time: mock._store, apps: MOCK_STORE.map(function (a, i) {
-      return { p: a[0], n: a[1], s: a[2], c: [a[3]], v: '2.' + i, vc: 10 + i, z: 3e6 + i * 7e5, a: '', i: mockSvg(96, 96, tintOf(a[0]), a[1].charAt(0)) };
+      return { p: a[0], n: a[1], s: a[2], c: [a[3]], f: a[0] === 'org.schabi.newpipe' ? 1 : 0, v: '2.' + i, vc: 10 + i, z: 3e6 + i * 7e5, a: '', i: mockSvg(96, 96, tintOf(a[0]), a[1].charAt(0)) };
     }) });
   },
   storeRefresh: function () {
@@ -283,7 +284,7 @@ function loadApps() {
   INSTALLED = J(call('installedVersions')) || {};
   var keys = AAPPS.map(function (a) { return 'and:' + a.pkg + '/' + a.cls; });
   if (!S.dock) {
-    S.dock = ['sys:youtube', 'sys:browser', 'sys:store', 'sys:media'].concat(keys.slice(0, 10)).concat(['sys:settings']);
+    S.dock = ['st:youtube', 'st:netflix', 'st:disney', 'st:crunchyroll', 'sys:browser', 'sys:store', 'sys:media'].concat(keys.slice(0, 10)).concat(['sys:settings']);
     S.known = keys;
   } else {
     // apps recién instaladas: se añaden al final de la fila de Inicio
@@ -356,6 +357,27 @@ var SYS = {
   youtube: { n: 'YouTube', i: 'play', c: '#dc2626', run: function () { go('browser', { url: YT_TV }); } }
 };
 var YT_TV = 'https://www.youtube.com/tv';
+var STREAM = [
+  { id: 'youtube', n: 'YouTube', u: YT_TV, c: '#dc2626', s: 'Versión para TV: pantalla completa y se maneja con el mando.' },
+  { id: 'netflix', n: 'Netflix', u: 'https://www.netflix.com/browse', c: '#991b1b', s: 'Se abre la web oficial de Netflix.' },
+  { id: 'disney', n: 'Disney+', u: 'https://www.disneyplus.com/', c: '#1e40af', s: 'Se abre la web oficial de Disney+.' },
+  { id: 'crunchyroll', n: 'Crunchyroll', u: 'https://www.crunchyroll.com/', c: '#ea580c', s: 'Se abre la web oficial de Crunchyroll.' }
+];
+function streamById(id) { for (var i = 0; i < STREAM.length; i++) if (STREAM[i].id === id) return STREAM[i]; return null; }
+function streamLetter(x) { return '<b style="font-size:40px;font-weight:700;color:#fff;letter-spacing:-1px">' + esc(x.n.charAt(0)) + '</b>'; }
+function openStream(x) { addRecent({ k: 'st:' + x.id, t: x.n }); go('browser', { url: x.u }); }
+function streamDialog(x) {
+  var key = 'st:' + x.id, inDock = S.dock.indexOf(key) >= 0;
+  dialog('<div class="hd"><span class="ph-ic" style="background:' + x.c + '">' + streamLetter(x) + '</span><div><h3>' + esc(x.n) + '</h3><div class="meta">Streaming · ' + esc(domain(x.u)) + '</div></div></div><p>' + esc(x.s) + '</p>',
+    [{ l: 'Abrir', i: 'play', pri: true, fn: function () { openStream(x); } },
+     inDock ? { l: 'Quitar de Inicio', i: 'minus', fn: function () { S.dock.splice(S.dock.indexOf(key), 1); saveS(); homeDirty = true; toast(x.n + ' quitada de Inicio.', 'check'); } }
+            : { l: 'Añadir a Inicio', i: 'plus', fn: function () { S.dock.unshift(key); saveS(); homeDirty = true; toast(x.n + ' añadida a Inicio.', 'check'); } },
+     { l: 'Cerrar', i: 'close' }]);
+}
+function streamCard(x) {
+  return '<button class="f card c-store" data-key="st:' + x.id + '" data-c="' + act(function () { streamDialog(x); }) + '"><span class="ph-ic" style="background:' + x.c + '">' + streamLetter(x) + '</span>' +
+    '<span class="tx"><b>' + esc(x.n) + '</b><span>' + esc(x.s) + '</span><em class="ok">' + (S.dock.indexOf('st:' + x.id) >= 0 ? 'En Inicio' : 'Gratis · web') + '</em></span></button>';
+}
 function isTvSite(u) { return /^https?:\/\/(www\.|m\.)?youtube\.com\/tv/i.test(u || ''); }
 function ytTv(u) {
   var m = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)(\/[^?#]*)?(\?[^#]*)?/i.exec(u || '');
@@ -379,6 +401,11 @@ function openSource(kind) {
     [{ l: 'Configurar entradas', i: 'settings', pri: true, fn: function () { secCur = 'inputs'; go('settings'); } }, { l: 'Cerrar', i: 'close' }]);
 }
 function entry(key) {
+  if (key.indexOf('st:') === 0) {
+    var x = streamById(key.slice(3));
+    if (!x) return null;
+    return { key: key, name: x.n, color: x.c, art: streamLetter(x), run: function () { openStream(x); } };
+  }
   if (key.indexOf('sys:') === 0) {
     var s = SYS[key.slice(4)];
     if (!s) return null;
@@ -598,6 +625,7 @@ function go(id, opt) {
   if (p.onShow) p.onShow(opt);
   $$('.ri[data-p]').forEach(function (r) { r.classList.toggle('cur', r.getAttribute('data-p') === id); });
   $('#status').hidden = id === 'browser' || id === 'settings';
+  $('#os').classList.toggle('still', id === 'browser' || playerOpen);
   F.zone = 'page';
   $('#rail').classList.remove('open');
   focusScope(p.first ? p.first() : null);
@@ -750,7 +778,7 @@ function renderRows(keep) {
   function add(title, cards, sub, names) { if (cards) html += rowHtml(i++, title, cards, sub, names); }
   if (homeTab === 'para') {
     add('Entradas de la TV', INPUTS.map(function (k) { return appCard('sys:' + k); }).join(''), 'TV por cable, HDMI y AV', true);
-    add('Ver y escuchar', appCard('sys:youtube') + appCard('sys:media') + appCard('sys:browser'), '', true);
+    add('Ver y escuchar', STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'YouTube, Netflix, Disney+ y Crunchyroll', true);
     add('Recientes', recentCards());
     add('Tus aplicaciones', S.dock.map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
     add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
@@ -781,6 +809,11 @@ function recentCards() {
       if (!a) return '';
       return bigCard({ title: a.label, sub: ago(r.ts), color: '#1e2230', art: '<span class="card c-app" data-tint="1" style="width:84px;height:84px;border-radius:22px;background:#2a2f40;margin:0"><img data-ico="' + esc(a.pkg + '|' + a.cls) + '" alt="" style="width:56px;height:56px"></span>',
         badge: ic('apps') + 'App', run: function () { launch(r.k); }, menu: 'recent', key: r.k });
+    }
+    if (r.k.indexOf('st:') === 0) {
+      var sx = streamById(r.k.slice(3));
+      if (!sx) return '';
+      return bigCard({ title: sx.n, sub: ago(r.ts), color: sx.c, art: streamLetter(sx), badge: ic('play') + 'Streaming', run: function () { openStream(sx); }, menu: 'recent', key: r.k });
     }
     if (r.k.indexOf('web:') === 0) {
       return bigCard({ title: r.t || domain(r.k.slice(4)), sub: domain(r.k.slice(4)) + ' · ' + ago(r.ts), color: tintOf(domain(r.k.slice(4))), art: '<b style="font-size:44px;font-weight:300">' + esc(domain(r.k.slice(4)).charAt(0).toUpperCase()) + '</b>',
@@ -970,7 +1003,7 @@ PAGES.apps = {
 /* =========================================================
    Tienda
    ========================================================= */
-var CAT_ES = { 'Multimedia': 'Multimedia', 'Internet': 'Internet', 'Games': 'Juegos', 'Navigation': 'Mapas', 'Reading': 'Lectura', 'Science & Education': 'Educación',
+var CAT_ES = { 'Multimedia': 'Vídeo y música', 'Internet': 'Internet', 'Games': 'Juegos', 'Navigation': 'Mapas', 'Reading': 'Lectura', 'Science & Education': 'Educación',
   'Security': 'Seguridad', 'Sports & Health': 'Deportes y salud', 'System': 'Sistema', 'Theming': 'Personalización', 'Time': 'Reloj y tiempo', 'Writing': 'Escritura',
   'Connectivity': 'Conectividad', 'Development': 'Desarrollo', 'Graphics': 'Gráficos', 'Money': 'Dinero', 'Phone & SMS': 'Teléfono' };
 var storeTab = 'explore', storeQuery = '', storeState = { state: 'idle', pct: 0 };
@@ -1007,6 +1040,7 @@ PAGES.store = {
     if (storeTab === 'explore') {
       if (storeState.state === 'loading') html += '<div class="note">' + ic('download') + '<span class="grow">Descargando el catálogo… ' + storeState.pct + '%<div class="bar" style="margin-top:8px"><div style="width:' + storeState.pct + '%"></div></div></span></div>';
       else if (storeState.state === 'error') html += '<div class="note">' + ic('info') + '<span class="grow">No se pudo actualizar el catálogo: ' + esc(storeState.msg || '') + '</span><button class="f btn sm" data-a="refresh">Reintentar</button></div>';
+      if (!storeQuery) html += rowHtml(80, 'Streaming', STREAM.map(streamCard).join(''), 'Ábrelas o añádelas a Inicio');
       if (!STORE) {
         if (storeState.state !== 'loading') html += '<div class="note">' + ic('store') + '<span class="grow">Descarga el catálogo de aplicaciones (unos 30 MB, solo la primera vez y al actualizar; puede tardar unos minutos).</span><button class="f btn sm pri" data-a="refresh">Descargar catálogo</button></div>';
       } else {
@@ -1015,11 +1049,15 @@ PAGES.store = {
         var i = 0;
         if (storeQuery) {
           var q = storeQuery.toLowerCase(), res = STORE.apps.filter(function (a) { return (a.n + ' ' + (a.s || '')).toLowerCase().indexOf(q) >= 0; }).slice(0, 60);
+          var sres = STREAM.filter(function (x) { return x.n.toLowerCase().indexOf(q) >= 0; });
+          if (sres.length) html += rowHtml(i++, 'Streaming', sres.map(streamCard).join(''));
           html += res.length ? rowHtml(i++, 'Resultados', res.map(storeCard).join(''), res.length + ' apps') : '<div class="empty">No hay apps que coincidan con «' + esc(storeQuery) + '».</div>';
         } else {
           var cats = {};
           STORE.apps.forEach(function (a) { (a.c || ['Otras']).forEach(function (c) { (cats[c] = cats[c] || []).push(a); }); });
-          ['Multimedia', 'Internet', 'Games', 'Reading', 'Science & Education', 'Time', 'Graphics', 'System', 'Connectivity'].forEach(function (c) {
+          var feat = STORE.apps.filter(function (a) { return a.f; });
+          if (feat.length) html += rowHtml(i++, 'Para ver vídeos', feat.map(storeCard).join(''), 'Reproductores compatibles con tu TV');
+          ['Multimedia', 'Internet', 'Games', 'Reading'].forEach(function (c) {
             if (cats[c]) html += rowHtml(i++, CAT_ES[c] || c, cats[c].slice(0, 24).map(storeCard).join(''), cats[c].length + ' apps');
           });
         }
@@ -1058,7 +1096,7 @@ PAGES.store = {
   },
   first: function () { return $('.sb .card', this.el) || $('.sb .f', this.el) || $('.toolbar .tab', this.el); },
   onShow: function () {
-    loadStore();
+    if (!STORE) loadStore();
     if (!STORE && storeState.state === 'idle') { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repos); }
     this.render();
   },
@@ -1195,6 +1233,7 @@ function openPlayer(list, i) {
     '<button class="f ib" data-a="next">' + ic('next') + '</button><button class="f ib" data-a="close">' + ic('close') + '</button></div></div>';
   p.hidden = false;
   playerOpen = true;
+  $('#os').classList.add('still');
   var v = PL.v = $('video', p);
   PL.img = $('img.full', p);
   v.onplay = function () { $('[data-a="toggle"]', p).innerHTML = ic('pause'); };
@@ -1275,6 +1314,7 @@ function closePlayer() {
   $('#player').innerHTML = '';
   playerOpen = false;
   PL = null;
+  $('#os').classList.toggle('still', !!(page && page.id === 'browser'));
   focusScope();
   syncBrowser();
 }
@@ -1406,6 +1446,8 @@ PAGES.search = {
     if (!q) { box.innerHTML = '<div class="empty">Escribe el nombre de una app, una web o lo que quieras buscar en internet.</div>'; return; }
     var apps = AAPPS.filter(function (a) { return a.label.toLowerCase().indexOf(q) >= 0; }).map(function (a) { return appCard('and:' + a.pkg + '/' + a.cls); }).join('');
     html += rowHtml(i++, 'Aplicaciones', apps, '', true);
+    var sh = STREAM.filter(function (x) { return x.n.toLowerCase().indexOf(q) >= 0; });
+    if (sh.length) html += rowHtml(i++, 'Streaming', sh.map(function (x) { return appCard('st:' + x.id); }).join(''), '', true);
     if (!STORE) loadStore();
     if (STORE) html += rowHtml(i++, 'En la Tienda', STORE.apps.filter(function (a) { return (a.n + ' ' + (a.s || '')).toLowerCase().indexOf(q) >= 0; }).slice(0, 20).map(storeCard).join(''));
     html += rowHtml(i++, 'Web', '<button class="f card c-web" style="background-color:#1e4fd8;width:320px" data-c="' + act(function () { go('browser', { url: searchQ }); }) + '"><b style="font-size:22px">Buscar en internet</b><span>«' + esc(searchQ) + '»</span></button>' +

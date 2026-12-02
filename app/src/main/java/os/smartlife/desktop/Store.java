@@ -41,6 +41,15 @@ final class Store {
 
     private static volatile boolean busy;
 
+    /** Solo lo que tiene sentido en una TV: vídeo y música, internet, juegos y lectura. */
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "Multimedia", "Internet", "Games", "Reading"));
+    /** Apps que siempre se incluyen si existe una versión compatible (reproductores y clientes de vídeo). */
+    static final java.util.Set<String> FEATURED = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "org.schabi.newpipe", "org.videolan.vlc", "org.jellyfin.androidtv", "org.jellyfin.mobile",
+            "is.xyz.mpv", "com.github.libretube", "org.polymorphicshade.newpipe", "de.danoeh.antennapod",
+            "org.xbmc.kodi", "com.newpipe.legacy"));
+
     private Store() { }
 
     static File cache(MainActivity a) { return new File(a.getFilesDir(), "store.json"); }
@@ -190,6 +199,9 @@ final class Store {
         for (Map.Entry<String, Pkg> en : best.entrySet()) {
             Meta m = meta.get(en.getKey());
             if (m == null || m.name == null) continue;
+            boolean useful = FEATURED.contains(en.getKey());
+            for (String cat : m.cats) if (ALLOWED.contains(cat)) useful = true;
+            if (!useful) continue;
             Pkg p = en.getValue();
             JSONObject o = new JSONObject();
             o.put("p", en.getKey());
@@ -199,7 +211,8 @@ final class Store {
             o.put("vc", p.code);
             o.put("z", p.size);
             o.put("a", repo + "/" + p.apk);
-            o.put("i", m.icon == null ? "" : repo + "/icons-240/" + m.icon);
+            o.put("i", m.icon == null ? "" : repo + "/icons-120/" + m.icon);
+            if (FEATURED.contains(en.getKey())) o.put("f", 1);
             JSONArray cats = new JSONArray();
             for (String s : m.cats) cats.put(s);
             o.put("c", cats);

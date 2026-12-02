@@ -251,6 +251,8 @@ public class MainActivity extends Activity {
     private volatile boolean brAdblock = true, brMobile = true, brNoImages = false, brCalm = true;
     /** Webs pensadas para TV (YouTube para TV): se manejan con sus propias teclas, a pantalla completa. */
     private volatile boolean tvMode = false;
+    /** Webs de series y películas: piden navegador de escritorio para mostrar su reproductor. */
+    private volatile boolean deskSite = false;
     private volatile int brTextZoom = 100;
     private Set<String> adHosts;
     private final Set<String> sslOk = new HashSet<String>();
@@ -336,15 +338,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void setTvMode(boolean on) {
-        if (tvMode == on || browser == null) return;
-        tvMode = on;
-        applyBrowserSettings();
+    static boolean isDeskSite(String url) {
+        if (url == null) return false;
+        String h = Uri.parse(url).getHost();
+        if (h == null) return false;
+        h = h.toLowerCase(java.util.Locale.US);
+        for (String d : new String[] { "netflix.com", "disneyplus.com", "crunchyroll.com", "primevideo.com", "max.com", "paramountplus.com" })
+            if (h.equals(d) || h.endsWith("." + d)) return true;
+        return false;
+    }
+
+    /** Elige el modo según la web: YouTube para TV, escritorio para plataformas de series, o el normal. */
+    private boolean modeFor(String url) {
+        boolean tv = isTvSite(url), desk = isDeskSite(url);
+        if (tv == tvMode && desk == deskSite) return false;
+        tvMode = tv;
+        deskSite = desk;
+        if (browser != null) applyBrowserSettings();
+        return true;
     }
 
     private void applyBrowserSettings() {
         WebSettings s = browser.getSettings();
-        s.setUserAgentString(tvMode ? UA_TV : brMobile ? UA_MOBILE : UA_DESKTOP);
+        s.setUserAgentString(tvMode ? UA_TV : (deskSite || !brMobile) ? UA_DESKTOP : UA_MOBILE);
         s.setLoadsImagesAutomatically(!brNoImages);
         s.setTextZoom(brTextZoom);
     }
@@ -380,9 +396,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     String to = toTvSite(url);
-                    boolean tv = isTvSite(to);
-                    if (!to.equals(url) || tv != tvMode) {
-                        setTvMode(tv);
+                    if (modeFor(to) || !to.equals(url)) {
                         v.loadUrl(to);
                         return true;
                     }
@@ -432,7 +446,7 @@ public class MainActivity extends Activity {
                 if (!tvMode) {
                     String nav = pageNav();
                     if (nav.length() > 0) v.evaluateJavascript(nav, null);
-                    if (brCalm) v.evaluateJavascript(CALM_JS, null);
+                    if (brCalm && !deskSite) v.evaluateJavascript(CALM_JS, null);
                 }
                 reportBrowser(false);
             }
@@ -495,7 +509,7 @@ public class MainActivity extends Activity {
             public void run() {
                 ensureBrowser();
                 String to = toTvSite(url);
-                setTvMode(isTvSite(to));
+                modeFor(to);
                 browser.loadUrl(to);
             }
         });

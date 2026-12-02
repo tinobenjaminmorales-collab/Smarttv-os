@@ -331,3 +331,9 @@ svg.i .dim { opacity: .3; }
 .imm .brbar { -webkit-transform: translateY(-80px); transform: translateY(-80px); }
 .anim .brbar { transition: -webkit-transform .25s ease; transition: transform .25s ease; }
 .imm .brview { top: 0; }
+
+/* v4: fondo animado más liviano y en pausa cuando no se ve */
+#ambient span { width: 560px; height: 560px; }
+#ambient .a3 { display: none; }
+.still #ambient { display: none; }
+.c-store .ph-ic b { font-size: 34px; }
