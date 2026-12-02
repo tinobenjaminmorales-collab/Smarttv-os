@@ -5,8 +5,9 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
-    <path android:fillColor="#FF111114" android:pathData="M0,0h320v180h-320z" />
-    <path android:strokeColor="#FFF2F2F4" android:strokeWidth="6" android:fillColor="#00000000"
-        android:pathData="M150,62a30,30 0 1 0 0.01,0z" />
-    <path android:fillColor="#FFF2F2F4" android:pathData="M180,52a9,9 0 1 0 0.01,0z" />
+    <path android:fillColor="#FF0B1020" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FF6366F1" android:pathData="M128,48h64a14,14 0 0 1 14,14v56a14,14 0 0 1 -14,14h-64a14,14 0 0 1 -14,-14v-56a14,14 0 0 1 14,-14z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M135,108a25,25 0 0 1 50,0M135,108h50" />
+    <path android:fillColor="#FFDB2777" android:pathData="M160,70a7,7 0 1 0 0.01,0z" />
 </vector>

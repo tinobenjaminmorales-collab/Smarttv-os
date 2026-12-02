@@ -384,3 +384,67 @@ svg.i .dim { opacity: .3; }
 .fast .card, .fast .vs, .fast .hs, .fast .btn, .fast .tab, .fast .ri { transition: none !important; }
 .fast .card.focus { -webkit-transform: none; transform: none; box-shadow: 0 0 0 4px #fff; }
 .fast .appname { top: 112px; }
+
+/* =========================================================
+   v9 · Rediseño «Amanecer»: barra superior con nombres, panel de bienvenida,
+   nombres siempre visibles y paleta azul noche. Todo plano y rápido.
+   ========================================================= */
+html, body, #os { background: #0b1020; }
+/* barra superior */
+#rail { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 76px; }
+#rail .rbg { display: none; }
+#rail .rline { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 76px; background: #0f1630; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.rlist { left: 22px; right: 22px; top: 12px; bottom: auto; height: 52px; flex-direction: row; align-items: center; }
+.ri { width: auto; min-width: 48px; height: 46px; margin: 0 4px 0 0; padding: 0 14px; border-radius: 23px; color: #b9c0d8; }
+.ri svg.i { width: 22px; height: 22px; }
+.ri .lb, #rail.open .ri .lb { position: static; opacity: 1; -webkit-transform: none; transform: none; margin-left: 8px; font-size: 16px; color: inherit; }
+.ri[data-p="search"] .lb, .ri[data-p="settings"] .lb, .ri[data-a="power"] .lb { display: none; }
+.ri[data-p="search"], .ri[data-p="settings"], .ri[data-a="power"] { padding: 0; width: 46px; justify-content: center; }
+.ri.cur { background: #24305e; color: #fff; }
+.ri.cur:before { display: none; }
+.ri.focus, .fast .ri.focus { background: #4f46e5; background-image: none; color: #fff; box-shadow: 0 0 0 3px #fff; }
+.ri.logo { padding: 0; margin-right: 14px; width: auto; }
+.badge-logo { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff;
+  background-color: #6366f1; background-image: linear-gradient(135deg, #818cf8 0%, #6366f1 45%, #db2777 100%); }
+.badge-logo svg.i { width: 28px; height: 28px; stroke-width: 1.9; color: #fff; }
+.badge-logo.big { width: 112px; height: 112px; border-radius: 34px; }
+.badge-logo.big svg.i { width: 70px; height: 70px; }
+#status { position: static; margin: 0 12px 0 0; text-shadow: none; color: #dfe4f3; }
+#status b { font-size: 20px; }
+#pages { left: 0; top: 76px; }
+.se-main .vs { padding-top: 28px; }
+.se-nav { padding-top: 22px; }
+.ph { padding-top: 24px; }
+
+/* panel de bienvenida */
+.hero { height: 236px; }
+.wl { display: flex; align-items: center; height: 100%; padding: 0 48px; }
+.wl-t { flex: 1; min-width: 0; }
+.wl-g { font-size: 22px; color: #a5b4fc; }
+.wl-c { font-size: 76px; font-weight: 200; line-height: 1.05; color: #fff; letter-spacing: -1px; }
+.wl-d { font-size: 19px; color: #b9c0d8; text-transform: capitalize; }
+.wl-q { display: flex; }
+.qa { width: 148px; height: 128px; margin-left: 16px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; font-size: 16px; font-weight: 500; }
+.qa svg.i { width: 40px; height: 40px; margin-bottom: 10px; stroke-width: 1.6; }
+.qa.focus { box-shadow: 0 0 0 4px #fff; }
+.tabs { margin-top: 0; }
+
+/* tarjetas: nombre siempre visible y colores más limpios */
+.card { background: #182040; border-radius: 16px; }
+.c-app .tl { position: absolute; left: -6px; right: -6px; bottom: -26px; text-align: center; font-size: 14px; color: #cfd5e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.focus .tl { color: #fff; font-weight: 500; }
+.appname { display: none !important; }
+.vp { height: 196px; }
+.row h3 { color: #f1f4fb; }
+.srow, .note, .dl, .c-store, .c-drv { background-color: #151c38; }
+.tab { color: #c5cce2; }
+.tab.on, .fast .tab.on { background: #6366f1; background-image: none; color: #fff; }
+
+/* arranque */
+#splash { background: #0b1020; background-image: none; }
+#splash b { font-size: 34px; font-weight: 300; letter-spacing: .04em; margin-top: 22px; }
+#splash small { margin-top: 6px; color: #a5b4fc; font-size: 16px; }
+
+/* v9 · ajustes del panel de bienvenida */
+.qa.heroCta { position: static; left: auto; top: auto; }
+.wl-d { text-transform: none; }

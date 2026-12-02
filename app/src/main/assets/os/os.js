@@ -43,6 +43,8 @@ function ago(ts) {
   if (m < 1440) return 'hace ' + Math.round(m / 60) + ' h';
   return 'hace ' + Math.round(m / 1440) + ' días';
 }
+var DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 function ext(n) { var i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); }
 function join(a, b) { return a.charAt(a.length - 1) === '/' ? a + b : a + '/' + b; }
 function parentDir(p) { var i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
@@ -64,7 +66,7 @@ function tintOf(s) { var n = 0; s = String(s); for (var i = 0; i < s.length; i++
    Iconos propios (SVG de trazo)
    ========================================================= */
 var I = {
-  logo: '<circle cx="11" cy="13" r="7.5"/><circle cx="18.2" cy="5.8" r="2.4" class="fill"/>',
+  logo: '<rect x="3.5" y="3.5" width="17" height="17" rx="5.5"/><path d="M7 15.5a5 5 0 0 1 10 0"/><path d="M7 15.5h10"/><circle cx="12" cy="8.6" r="1.5" class="fill"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   home: '<path d="M4 11 12 4.5l8 6.5"/><path d="M6.5 9.5V19.5h11V9.5"/>',
   apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
@@ -517,8 +519,8 @@ function navigate(dir) {
 }
 function edge(dir) {
   if (modalEl || popEl || playerOpen) return;
-  if (F.zone === 'page' && dir === 'l') setZone('rail');
-  else if (F.zone === 'rail' && dir === 'r') setZone('page');
+  if (F.zone === 'page' && dir === 'u') setZone('rail');
+  else if (F.zone === 'rail' && dir === 'd') setZone('page');
 }
 function setZone(z, prefer) {
   F.zone = z;
@@ -535,7 +537,7 @@ function posIn(e) {
   n = e.parentNode;
   while (n && n !== os) { if (n._x) x -= n._x; if (n._y) y -= n._y; n = n.parentNode; }
   var pg = $('#pages'), k = S.scale || 1;
-  if (pg.contains(e) && k !== 1) { x = 84 + (x - 84) * k; y = y * k; }
+  if (pg.contains(e) && k !== 1) { x = x * k; y = 76 + (y - 76) * k; }
   return { x: x, y: y };
 }
 function offsetIn(e, anc) { var y = 0; while (e && e !== anc) { y += e.offsetTop; e = e.offsetParent; } return y; }
@@ -667,7 +669,7 @@ D.addEventListener('contextmenu', function (e) { var f = closest(e.target, 'f');
    Páginas
    ========================================================= */
 var PAGES = {}, homeDirty = false;
-var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['tv', 'TV / Cable', 'tv'], ['apps', 'Aplicaciones', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
+var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['tv', 'TV', 'tv'], ['apps', 'Apps', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
   ['browser', 'Navegador', 'browser'], ['media', 'Multimedia', 'media'], ['settings', 'Ajustes', 'settings']];
 function go(id, opt) {
   var p = PAGES[id];
@@ -690,7 +692,6 @@ function go(id, opt) {
   if (S.anim && !S.fast) { p.el.classList.add('fx'); p.el.classList.add('leave'); p.el.offsetWidth; p.el.classList.remove('leave'); }
   if (p.onShow) p.onShow(opt);
   $$('.ri[data-p]').forEach(function (r) { r.classList.toggle('cur', r.getAttribute('data-p') === id); });
-  $('#status').hidden = id === 'browser' || id === 'settings';
   $('#os').classList.toggle('still', id === 'browser' || playerOpen);
   F.zone = 'page';
   $('#rail').classList.remove('open');
@@ -721,7 +722,7 @@ function appCard(key, extra) {
     : '<span class="lg-ring"></span><span class="lg-ring r2"></span><span class="lg-em">' + en.art + '</span>' + (en.label ? '<span class="lg-nm">' + esc(en.name) + '</span>' : '');
   return '<button class="f card c-app' + (en.ico ? '' : ' logo') + '" data-tint="' + (en.ico ? '1' : '0') + '" data-key="' + esc(key) + '" data-m="app" data-c="' + act(function () { en.run(); }) + '"' +
     ' style="' + (en.ico ? 'background-color:' + (en.color || '#2a2f40') : logoBg(en.color || '#334155')) + '"><span class="mv" style="left:-36px">' + ic('back') + '</span>' + inner +
-    '<span class="mv" style="right:-36px">' + ic('fwd') + '</span>' + (extra || '') + '</button>';
+    '<span class="mv" style="right:-36px">' + ic('fwd') + '</span>' + (extra || (en.label ? '' : '<span class="tl">' + esc(en.name) + '</span>')) + '</button>';
 }
 function bigCard(opt) {
   var bg = opt.thumb ? ' data-thumb="' + esc(opt.thumb) + '"' : '';
@@ -785,7 +786,7 @@ PAGES.home = {
     });
     renderHome();
   },
-  first: function () { return $('.row .card', this.el) || $('.heroCta', this.el); },
+  first: function () { return $('.heroCta', this.el) || $('.row .card', this.el); },
   onShow: function () { if (homeDirty) renderHome(true); startHero(); },
   onHide: function () { clearInterval(heroTimer); }
 };
@@ -800,7 +801,30 @@ function renderHome(keep) {
   buildHero();
   renderRows(keep);
 }
+function skyKey() { for (var i = 0; i < AAPPS.length; i++) if (AAPPS[i].pkg.indexOf('free.rm.skytube') === 0) return 'and:' + AAPPS[i].pkg + '/' + AAPPS[i].cls; return null; }
+function wlTime() {
+  var d = new Date(), hh = d.getHours(), mm = pad2(d.getMinutes());
+  return S.h24 ? pad2(hh) + ':' + mm : ((hh % 12) || 12) + ':' + mm;
+}
 function buildHero() {
+  var el = PAGES.home.el, d = new Date(), hr = d.getHours();
+  var greet = hr < 6 ? 'Buenas noches' : hr < 13 ? 'Buenos días' : hr < 20 ? 'Buenas tardes' : 'Buenas noches';
+  var qs = [
+    ['TV / Cable', 'tv', '#0e7490', function () { openSource('tv'); }],
+    ['YouTube', 'play', '#dc2626', function () { var k = skyKey(); if (k) launch(k); else openStream(streamById('youtube')); }],
+    ['Navegador', 'browser', '#2563eb', function () { SYS.browser.run(); }],
+    ['Tienda', 'store', '#7c3aed', function () { go('store'); }]
+  ];
+  heroSlides = [];
+  var box = $('.hero', el);
+  box.innerHTML = '<div class="wl"><div class="wl-t"><div class="wl-g">' + greet + '</div><div class="wl-c">' + wlTime() + '</div>' +
+    '<div class="wl-d">' + DAYS[d.getDay()].charAt(0).toUpperCase() + DAYS[d.getDay()].slice(1) + ', ' + d.getDate() + ' de ' + MONTHS[d.getMonth()] + '</div></div><div class="wl-q">' +
+    qs.map(function (q, i) { return '<button class="f qa' + (i === 0 ? ' heroCta' : '') + '" data-c="' + act(q[3]) + '" style="' + logoBg(q[2]) + '">' + ic(q[1]) + '<span>' + q[0] + '</span></button>'; }).join('') +
+    '</div></div>';
+  bindCards(box);
+  startHero();
+}
+function buildHeroOld() {
   var el = PAGES.home.el, hr = new Date().getHours();
   var greet = hr < 6 ? 'Buenas noches' : hr < 13 ? 'Buenos días' : hr < 20 ? 'Buenas tardes' : 'Buenas noches';
   heroSlides = [{ kick: 'SmartLife OS', title: greet, text: 'Todas tus apps, la web y tus vídeos del USB en un solo lugar.', bg: 'linear-gradient(120deg, #1b2a66 0%, #3b2a7a 55%, #0c0e14 100%)', art: ic('tv'), cta: 'Ver aplicaciones', run: function () { go('apps'); } }];
@@ -833,6 +857,8 @@ function buildHero() {
 }
 function startHero() {
   clearInterval(heroTimer);
+  heroTimer = setInterval(function () { var c = $('.wl-c'); if (c && page === PAGES.home) c.textContent = wlTime(); }, 20000);
+  return;
   heroTimer = setInterval(function () {
     if (page !== PAGES.home || playerOpen || modalEl) return;
     if (S.fast) return;
@@ -1612,12 +1638,12 @@ function addHistory(u, t) {
 }
 function syncBrowser() {
   if (!native) return;
-  var show = page === PAGES.browser && BR.url && F.zone === 'page' && !popEl && !modalEl && !playerOpen;
+  var show = page === PAGES.browser && BR.url && !popEl && !modalEl && !playerOpen;
   if (!show) { call('browserHide'); return; }
   // área de la página: a la derecha de la barra lateral y bajo la barra de direcciones
   if (BR.imm) { call('browserShow', 0, 0, Math.round(1280 * Z), Math.round(720 * Z)); return; }
   var k = S.scale || 1;
-  call('browserShow', Math.round(84 * Z), Math.round(72 * k * Z), Math.round((1280 - 84) * Z), Math.round((720 - 72 * k) * Z));
+  call('browserShow', 0, Math.round((76 + 72 * k) * Z), Math.round(1280 * Z), Math.round((720 - 76 - 72 * k) * Z));
 }
 
 /* =========================================================
@@ -1703,6 +1729,7 @@ function seRender(keepA) {
       srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
       srow('Quitar animaciones de las webs', 'Las páginas se mueven más fluidas en esta TV.', tgl('br:calm', S.br.calm !== false)) +
       srow('Modo ultraligero', 'Sin JavaScript: noticias y blogs vuelan, pero algunas webs dejan de funcionar. YouTube para TV no se ve afectado.', tgl('br:nojs', !!S.br.nojs)) +
+      srow('Probar Netflix y Disney+', 'Comprueba en esta TV si el navegador puede reproducir series y películas protegidas.', bt('drmtest', 'Probar ahora', 'play', true)) +
       srow('YouTube en modo TV', 'YouTube se abre en su versión para televisores, a pantalla completa y manejable con el mando. Menú: volver a SmartLife.', ic('check')) +
       srow('Tamaño del texto', 'Para leer cómodo desde el sofá.', '<span class="seg">' + tz + '</span>') +
       srow('Borrar historial', S.history.length + ' páginas visitadas.', bt('clearhist', 'Borrar', 'trash'));
@@ -1741,6 +1768,35 @@ function seRender(keepA) {
   if (rp) { rp.onclick = null; rp._enter = function (val) { S.repos = val.replace(/^\s+|\s+$/g, '') || DEF.repos; saveS(); toast('Catálogos guardados. Actualiza para cargarlos.', 'check'); }; }
   if (keepA) { var k = $('[data-a="' + keepA + '"]', v); if (k) setFocus(k, true); }
 }
+/* Prueba lo que Netflix y Disney+ exigen para reproducir: reproductor por fragmentos (MSE)
+   y protección Widevine (EME). Se ejecuta en el motor de páginas de esta TV. */
+function drmTest() {
+  var v = D.createElement('video'), res = [], done = false;
+  var mse = !!(W.MediaSource || W.WebKitMediaSource);
+  var MS = W.MediaSource || W.WebKitMediaSource;
+  var h264 = mse && MS.isTypeSupported ? MS.isTypeSupported('video/mp4; codecs="avc1.42E01E, mp4a.40.2"') : false;
+  res.push(['Reproductor por fragmentos (MSE)', mse && h264]);
+  var oldEme = !!(v.canPlayType && (v.canPlayType('video/mp4', 'com.widevine.alpha') || (v.webkitGenerateKeyRequest && v.canPlayType('video/mp4; codecs="avc1.42E01E"', 'com.widevine.alpha'))));
+  function show(wv) {
+    if (done) return;
+    done = true;
+    res.push(['Protección Widevine (DRM)', wv]);
+    var okAll = res[0][1] && wv;
+    dialog('<h3>' + (okAll ? 'Compatible' : 'No compatible') + '</h3>' +
+      res.map(function (r) { return '<p style="margin:0 0 6px">' + (r[1] ? '✓ ' : '✗ ') + esc(r[0]) + ': ' + (r[1] ? 'disponible' : 'no disponible') + '</p>'; }).join('') +
+      '<p>' + (okAll ? 'El navegador de SmartLife tiene lo necesario. Prueba a reproducir algo en Netflix o Disney+.'
+        : 'El navegador de SmartLife no puede reproducir Netflix ni Disney+ en esta TV: Android 4.4 no trae la protección que exigen. Se puede iniciar sesión y ver el catálogo, pero no reproducir.') + '</p>' +
+      '<p style="color:#9aa1b5">Firefox no se puede comprobar desde aquí: ábrelo, entra en netflix.com o disneyplus.com y dale a reproducir a cualquier título.</p>',
+      [{ l: 'Entendido', i: 'check', pri: true }]);
+  }
+  if (navigator.requestMediaKeySystemAccess) {
+    try {
+      navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }] }])
+        .then(function () { show(true); }, function () { show(false); });
+    } catch (e) { show(oldEme); }
+    setTimeout(function () { show(false); }, 4000);
+  } else show(oldEme);
+}
 function pickInput(kind, all) {
   var list = J(call('tvApps', all ? 'all' : '')) || [];
   if (!list.length && !all) { pickInput(kind, true); return; }
@@ -1756,6 +1812,7 @@ function seAct(a) {
   else if (a === 'anim' || a === 'lite' || a === 'h24' || a === 'fast') { S[a] = !S[a]; applyLook(); tick(); if (a === 'fast') renderHome(); }
   else if (a.indexOf('brapp:') === 0) { S.brApp = a.slice(6); toast(a.slice(6) === 'firefox' ? 'Las webs se abrirán en Firefox.' : 'Las webs se abrirán en el navegador de SmartLife.', 'check'); }
   else if (a === 'ffinstall') { installFirefox(); return; }
+  else if (a === 'drmtest') { drmTest(); return; }
   else if (a.indexOf('br:') === 0) { S.br[a.slice(3)] = !S.br[a.slice(3)]; call('browserConfig', JSON.stringify(S.br)); }
   else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
   else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
@@ -1833,8 +1890,8 @@ function applyScale() {
   var k = S.scale || 1, pg = $('#pages');
   setTf(pg, k === 1 ? '' : 'scale(' + k + ')');
   pg.style.webkitTransformOrigin = pg.style.transformOrigin = '0 0';
-  pg.style.width = Math.round((1280 - 84) / k) + 'px';
-  pg.style.height = Math.round(720 / k) + 'px';
+  pg.style.width = Math.round(1280 / k) + 'px';
+  pg.style.height = Math.round((720 - 76) / k) + 'px';
   pg.style.right = 'auto'; pg.style.bottom = 'auto';
   syncBrowser();
 }
@@ -1843,14 +1900,14 @@ function applyScale() {
    Arranque
    ========================================================= */
 function buildShell() {
-  var os = $('#os'), rail = '<span class="ri logo">' + ic('logo') + '</span>';
+  var os = $('#os'), rail = '<span class="ri logo"><span class="badge-logo">' + ic('logo') + '</span></span>';
   RAIL.forEach(function (r) { rail += '<button class="f ri" data-p="' + r[0] + '">' + ic(r[2]) + '<span class="lb">' + r[1] + '</span></button>'; });
   os.innerHTML = '<div id="ambient"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div><div id="pages"></div>' +
     '<div id="rail"><div class="rline"></div><div class="rbg fx"></div><div class="rlist">' + rail + '<span class="sp"></span>' +
-    '<button class="f ri" data-a="power">' + ic('power') + '<span class="lb">Energía</span></button></div></div>' +
     '<div id="status"><span id="net"></span><b id="clock"></b></div>' +
+    '<button class="f ri" data-a="power">' + ic('power') + '<span class="lb">Energía</span></button></div></div>' +
     '<div id="pop" hidden></div><div id="player" hidden></div><div id="modal" hidden></div><div id="toasts"></div>' +
-    '<div id="splash">' + ic('logo') + '<b>SMARTLIFE</b></div><style id="accent"></style>';
+    '<div id="splash"><span class="badge-logo big">' + ic('logo') + '</span><b>SmartLife</b><small>Tu TV, más simple</small></div><style id="accent"></style>';
   $$('.ri .lb').forEach(function (l) { l.classList.add('fx'); });
   $$('.ri[data-p]').forEach(function (b) { b.onclick = function () {
     var p = b.getAttribute('data-p');
