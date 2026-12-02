@@ -1,0 +1,43 @@
+# Compila SkyTube TV (versión modificada de SkyTube, licencia GPL v3) y deja el APK en Releases.
+name: Compilar SkyTube TV
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  skytube:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skytube-tv
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compilar
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleOssRelease
+
+      - name: Preparar el APK
+        run: cp "$(ls app/build/outputs/apk/oss/release/*.apk | head -1)" ../SkyTubeTV.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: skytube-tv-${{ github.run_number }}
+          name: SkyTube TV ${{ github.run_number }}
+          make_latest: false
+          body: |
+            SkyTube TV: versión modificada de SkyTube (GPL v3) con botón de calidad visible y colores de SmartLife OS.
+            Código fuente en la carpeta skytube-tv del repositorio.
+          files: SkyTubeTV.apk
