@@ -14,19 +14,23 @@
   (document.head || document.documentElement).appendChild(css);
 
   var SEL = 'a[href],button,input,select,textarea,summary,[onclick],[role=button],[role=link],[tabindex]';
+  /* Solo mira lo que está cerca de la pantalla y sin calcular estilos: rápido aunque la página sea enorme. */
+  var cache = null, cacheAt = 0;
   function cands() {
-    var l = document.querySelectorAll(SEL), out = [], vh = window.innerHeight;
-    for (var i = 0; i < l.length; i++) {
-      var e = l[i], r = e.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      if (r.bottom < -vh || r.top > vh * 2) continue;
-      if (e.disabled || e.type === 'hidden') continue;
-      var cs = window.getComputedStyle(e);
-      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    var now = Date.now();
+    if (cache && now - cacheAt < 700) return cache;
+    var l = document.querySelectorAll(SEL), out = [], vh = window.innerHeight, vw = window.innerWidth;
+    for (var i = 0; i < l.length && out.length < 400; i++) {
+      var e = l[i];
+      if (e.disabled || e.type === 'hidden' || !e.offsetParent) continue;
+      var r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.bottom < -vh || r.top > vh * 2 || r.right < 0 || r.left > vw) continue;
       out.push(e);
     }
+    cache = out; cacheAt = now;
     return out;
   }
+  window.addEventListener('scroll', function () { cache = null; }, true);
   function set(e) {
     if (cur && cur.classList) cur.classList.remove('__slf');
     cur = e;
@@ -61,7 +65,7 @@
       var s = p + o * 2.5 + d * 0.08;
       if (s < bs) { bs = s; best = e; }
     }
-    if (best && bs < window.innerHeight * 1.2) set(best); else scroll(dir);
+    if (best && bs < window.innerHeight * 1.2) set(best); else { scroll(dir); cache = null; }
   }
   function isText(e) {
     if (!e) return false;

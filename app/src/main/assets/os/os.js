@@ -265,6 +265,7 @@ var mock = {
   tvApps: function () { return JSON.stringify([{ pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.RootActivity', app: 'TV', label: 'RootActivity', score: 17 }, { pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.SourceListActivity', app: 'TV', label: 'Fuente de entrada', score: 15 }]); },
   openTv: function () { toast('En la TV, aquí se abre la app de TV del fabricante.', 'tv'); return 'ok:TV'; },
   launchActivity: function () { toast('En la TV, aquí se abre la entrada asignada.', 'tv'); return 'ok'; },
+  injectKey: function (k) { toast(k === 178 ? 'En la TV, aquí aparece su menú de fuentes.' : 'En la TV, aquí se pulsa la tecla TV.', 'tv'); },
   hasBundled: function () { return 'yes'; },
   installBundled: function () { toast('En la TV ahora se abre el instalador de Android.', 'download'); },
   deleteFile: function () { return 'ok'; }
@@ -279,6 +280,7 @@ function call(name) {
 /* =========================================================
    Datos de la TV
    ========================================================= */
+var mediaSig = '';
 var AAPPS = [], AMAP = {}, MEDIA = null, STORE = null, INSTALLED = {}, DL = {}, APKS = null, STORAGES = null;
 var NET = { type: 'none' }, VOL = { cur: 0, max: 15 };
 function storages(force) { if (!STORAGES || force) STORAGES = J(call('getStorages')) || []; return STORAGES; }
@@ -360,6 +362,7 @@ var SYS = {
   apps: { n: 'Aplicaciones', i: 'apps', c: '#0f766e', run: function () { go('apps'); } },
   settings: { n: 'Ajustes', i: 'settings', c: '#3f4a5c', run: function () { go('settings'); } },
   search: { n: 'Buscar', i: 'search', c: '#334155', run: function () { go('search'); } },
+  sources: { n: 'Fuentes', i: 'apps', c: '#0f766e', run: function () { openSource('sources'); } },
   tv: { n: 'TV / Cable', i: 'tv', c: '#0e7490', run: function () { openSource('tv'); } },
   hdmi1: { n: 'HDMI 1', i: 'hdmi', c: '#1e3a8a', run: function () { openSource('hdmi1'); } },
   hdmi2: { n: 'HDMI 2', i: 'hdmi', c: '#312e81', run: function () { openSource('hdmi2'); } },
@@ -398,20 +401,28 @@ function ytTv(u) {
   return YT_TV + (id ? '#/watch?v=' + id[1] : '');
 }
 var INPUTS = ['tv', 'hdmi1', 'hdmi2', 'hdmi3', 'av'];
+var INPUT_ROW = ['sources', 'tv', 'hdmi1', 'hdmi2', 'hdmi3', 'av'];
 /* Abre una entrada: la pantalla que la persona asignó, o la app de TV del fabricante. */
 function openSource(kind) {
   closePop();
   var a = S.inputs[kind], name = SYS[kind].n;
   if (a && call('launchActivity', a.pkg, a.cls) === 'ok') { addRecent({ k: 'sys:' + kind, t: name }); return; }
-  var r = String(call('openTv', kind) || 'none');
-  if (r.indexOf('ok') === 0) {
-    addRecent({ k: 'sys:' + kind, t: name });
-    if (kind !== 'tv') toast('Si no cambia sola a ' + name + ', pulsa Fuente o Input en el mando. Puedes asignarla en Ajustes → Entradas de TV.', 'tv');
+  addRecent({ k: 'sys:' + kind, t: name });
+  if (kind === 'sources') { sourceMenu(); return; }
+  if (kind !== 'tv') {
+    // HDMI y AV: el menú de fuentes propio de la TV es lo que mejor funciona en Android 4.4
+    sourceMenu();
+    toast('Elige ' + name + ' en el menú de fuentes de la TV. Si no aparece, asígnala en Ajustes → Entradas de TV.', 'tv');
     return;
   }
-  dialog('<h3>No encontré la app de TV</h3><p>Elige en Ajustes qué app de la TV abre ' + esc(name) + '. También puedes usar el botón Fuente o Input del mando.</p>',
-    [{ l: 'Configurar entradas', i: 'settings', pri: true, fn: function () { secCur = 'inputs'; go('settings'); } }, { l: 'Cerrar', i: 'close' }]);
+  var r = String(call('openTv', kind) || 'none');
+  if (r.indexOf('ok') === 0) return;
+  call('injectKey', 170); // tecla «TV» del mando
+  setTimeout(sourceMenu, 700);
+  toast('Abriendo la TV… Si no aparece, asigna la app en Ajustes → Entradas de TV.', 'tv');
 }
+/* Abre el menú de entradas de la propia TV, como el botón Fuente / Input del mando. */
+function sourceMenu() { call('injectKey', 178); }
 function entry(key) {
   if (key.indexOf('st:') === 0) {
     var x = streamById(key.slice(3));
@@ -823,7 +834,7 @@ function startHero() {
   clearInterval(heroTimer);
   heroTimer = setInterval(function () {
     if (page !== PAGES.home || playerOpen || modalEl) return;
-    if (S.fast && Date.now() - lastNav < 6000) return;
+    if (S.fast) return;
     showSlide((heroIdx + 1) % heroSlides.length);
   }, 8000);
 }
@@ -840,7 +851,7 @@ function renderRows(keep) {
   var html = '', i = 0;
   function add(title, cards, sub, names) { if (cards) html += rowHtml(i++, title, cards, sub, names); }
   if (homeTab === 'para') {
-    add('Entradas de la TV', INPUTS.map(function (k) { return appCard('sys:' + k); }).join(''), 'TV por cable, HDMI y AV', true);
+    add('Entradas de la TV', INPUT_ROW.map(function (k) { return appCard('sys:' + k); }).join(''), 'Fuentes, TV por cable, HDMI y AV', true);
     var sky = AAPPS.filter(function (a) { return a.pkg.indexOf('free.rm.skytube') === 0; }).map(function (a) { return appCard('and:' + a.pkg + '/' + a.cls); }).join('');
     add('Ver y escuchar', sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
     add('Recientes', recentCards());
@@ -1651,7 +1662,8 @@ function seRender(keepA) {
       srow('Modo ligero', 'Quita sombras y degradados. Úsalo si notas la TV lenta.', tgl('lite', S.lite)) +
       srow('Reloj de 24 horas', '18:30 en lugar de 6:30 p. m.', tgl('h24', S.h24));
   } else if (secCur === 'inputs') {
-    html += '<p style="color:#9aa1b5;margin:0 0 14px 4px;max-width:640px">Cada botón abre la app de TV del fabricante. Si tu TV tiene una pantalla distinta para cada entrada, elígela aquí y prueba que funcione.</p>';
+    html += '<p style="color:#9aa1b5;margin:0 0 14px 4px;max-width:640px">Por defecto, HDMI y AV abren el menú de fuentes de la TV. Si tu TV tiene una pantalla propia para cada entrada, elígela con «Elegir» (puedes ver todas las apps del sistema) y pulsa «Probar».</p>' +
+      srow('Menú de fuentes de la TV', 'Lo mismo que el botón Fuente o Input del mando.', bt('srcmenu', 'Probar', 'play'));
     INPUTS.forEach(function (k) {
       var a = S.inputs[k];
       html += srow(SYS[k].n, a ? esc(a.app + ' · ' + a.label) : 'Automático: app de TV del fabricante', bt('pick:' + k, 'Elegir', 'apps') + bt('test:' + k, 'Probar', 'play') + (a ? bt('auto:' + k, 'Automático', 'restart') : ''));
@@ -1663,6 +1675,7 @@ function seRender(keepA) {
       srow('Pedir la versión móvil de las webs', 'Más ligera y fluida en esta TV. Desactívala si una web se ve incompleta.', tgl('br:mobile', S.br.mobile)) +
       srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
       srow('Quitar animaciones de las webs', 'Las páginas se mueven más fluidas en esta TV.', tgl('br:calm', S.br.calm !== false)) +
+      srow('Modo ultraligero', 'Sin JavaScript: noticias y blogs vuelan, pero algunas webs dejan de funcionar. YouTube para TV no se ve afectado.', tgl('br:nojs', !!S.br.nojs)) +
       srow('YouTube en modo TV', 'YouTube se abre en su versión para televisores, a pantalla completa y manejable con el mando. Menú: volver a SmartLife.', ic('check')) +
       srow('Tamaño del texto', 'Para leer cómodo desde el sofá.', '<span class="seg">' + tz + '</span>') +
       srow('Borrar historial', S.history.length + ' páginas visitadas.', bt('clearhist', 'Borrar', 'trash'));
@@ -1701,13 +1714,14 @@ function seRender(keepA) {
   if (rp) { rp.onclick = null; rp._enter = function (val) { S.repos = val.replace(/^\s+|\s+$/g, '') || DEF.repos; saveS(); toast('Catálogos guardados. Actualiza para cargarlos.', 'check'); }; }
   if (keepA) { var k = $('[data-a="' + keepA + '"]', v); if (k) setFocus(k, true); }
 }
-function pickInput(kind) {
-  var list = J(call('tvApps')) || [];
+function pickInput(kind, all) {
+  var list = J(call('tvApps', all ? 'all' : '')) || [];
+  if (!list.length && !all) { pickInput(kind, true); return; }
   if (!list.length) { dialog('<h3>No encontré apps de TV</h3><p>Tu TV no tiene ninguna app que parezca la de TV del fabricante. Usa el botón Fuente o Input del mando.</p>', [{ l: 'Cerrar', i: 'close' }]); return; }
   dialog('<h3>' + esc(SYS[kind].n) + '</h3><p>Elige la pantalla que abre esta entrada. Las primeras son las más probables. Después pulsa «Probar».</p>',
     list.map(function (x) {
       return { l: x.app + ' · ' + x.label, i: 'tv', fn: function () { S.inputs[kind] = { pkg: x.pkg, cls: x.cls, app: x.app, label: x.label }; saveS(); seRender('test:' + kind); toast(SYS[kind].n + ' asignada.', 'check'); } };
-    }).concat([{ l: 'Cancelar', i: 'close' }]));
+    }).concat(all ? [] : [{ l: 'Ver todas las apps del sistema', i: 'apps', fn: function () { pickInput(kind, true); } }]).concat([{ l: 'Cancelar', i: 'close' }]));
 }
 function seAct(a) {
   if (a.indexOf('ac:') === 0) { S.accent = a.slice(3); applyLook(); }
@@ -1717,6 +1731,7 @@ function seAct(a) {
   else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
   else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
   else if (a.indexOf('test:') === 0) { openSource(a.slice(5)); return; }
+  else if (a === 'srcmenu') { sourceMenu(); return; }
   else if (a.indexOf('auto:') === 0) { delete S.inputs[a.slice(5)]; }
   else if (a.indexOf('pick:') === 0) { pickInput(a.slice(5)); return; }
   else if (a === 'v-' || a === 'v+') changeVol(a === 'v+' ? 1 : -1);
@@ -1856,6 +1871,9 @@ var OS = W.OS = {
       if (page && page.id === 'store') PAGES.store.render(true);
       if (page && page.id === 'home') renderHome(true);
     } else if (name === 'media') {
+      var sig = (d || []).map(function (m) { return m.p; }).join('|');
+      if (sig === mediaSig && MEDIA) return;
+      mediaSig = sig;
       MEDIA = d || [];
       homeDirty = true;
       if (page && page.id === 'home' && !popEl && !modalEl && !playerOpen && !moving) renderRows(true);
@@ -1885,6 +1903,8 @@ var OS = W.OS = {
       if (!d.loading && d.url) addHistory(d.url, d.title || domain(d.url));
       $('.brpage', el).innerHTML = ic('browser') + '<b>' + esc(BR.title || domain(BR.url)) + '</b><span>' + (isTvSite(BR.url) ? 'YouTube para TV · Menú: volver a esta barra' : 'OK para usar la página · Atrás: página anterior · Menú: volver a esta barra') + '</span>';
       brStar();
+    } else if (name === 'key' && data !== 'ok') {
+      toast('Tu TV no aceptó la tecla. Asigna la app de TV en Ajustes → Entradas de TV.', 'info');
     } else if (name === 'brssl') {
       toast('Esta web tiene un certificado de seguridad no válido y no se abrió para protegerte.', 'shield');
     } else if (name === 'brfocus') {

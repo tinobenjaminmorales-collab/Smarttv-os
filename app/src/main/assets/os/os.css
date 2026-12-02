@@ -379,3 +379,8 @@ svg.i .dim { opacity: .3; }
 .fast .em { box-shadow: none; }
 .fast #pop, .fast .dlg, .fast .toast { box-shadow: none; }
 .fast #splash { background-image: none; }
+
+/* v7 · aún más rápido: en modo rápido no hay transiciones; la selección es un anillo sin escalar */
+.fast .card, .fast .vs, .fast .hs, .fast .btn, .fast .tab, .fast .ri { transition: none !important; }
+.fast .card.focus { -webkit-transform: none; transform: none; box-shadow: 0 0 0 4px #fff; }
+.fast .appname { top: 112px; }

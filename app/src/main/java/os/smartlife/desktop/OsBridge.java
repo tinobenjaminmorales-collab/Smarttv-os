@@ -752,14 +752,15 @@ public class OsBridge {
 
     /** Pantallas de apps que parecen la app de TV del fabricante, de más a menos probable. */
     @JavascriptInterface
-    public String tvApps() {
+    public String tvApps(String mode) {
+        final boolean all = "all".equals(mode);
         List<JSONObject> out = new ArrayList<JSONObject>();
         try {
             for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_ACTIVITIES)) {
                 if (pi.activities == null || pi.packageName.equals(act.getPackageName())) continue;
                 String appLabel = String.valueOf(pi.applicationInfo.loadLabel(pm));
                 int base = tvScore(pi.packageName, appLabel);
-                if (base < 3) continue;
+                if (!all && base < 3) continue;
                 for (ActivityInfo ai : pi.activities) {
                     if (!ai.exported || !ai.enabled) continue;
                     String al = String.valueOf(ai.loadLabel(pm));
@@ -780,7 +781,7 @@ public class OsBridge {
             public int compare(JSONObject a, JSONObject b) { return b.optInt("score") - a.optInt("score"); }
         });
         JSONArray arr = new JSONArray();
-        for (int i = 0; i < out.size() && i < 40; i++) arr.put(out.get(i));
+        for (int i = 0; i < out.size() && i < (all ? 150 : 40); i++) arr.put(out.get(i));
         return arr.toString();
     }
 
@@ -803,7 +804,7 @@ public class OsBridge {
             } catch (Exception ignored) { }
         }
         try {
-            JSONArray c = new JSONArray(tvApps());
+            JSONArray c = new JSONArray(tvApps(""));
             for (int n = 0; n < c.length(); n++) {
                 JSONObject o = c.getJSONObject(n);
                 if (o.optInt("score") < 5) break;
@@ -815,6 +816,26 @@ public class OsBridge {
             }
         } catch (Exception ignored) { }
         return "none";
+    }
+
+    /**
+     * Simula una tecla del mando dentro de SmartLife (por ejemplo «Fuente/Input» = 178, «TV» = 170).
+     * Muchas TV con Android 4.4 reaccionan a esas teclas a nivel de sistema y muestran su menú de
+     * entradas. Solo se envía a la propia ventana de SmartLife.
+     */
+    @JavascriptInterface
+    public void injectKey(final int code) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    new android.app.Instrumentation().sendKeyDownUpSync(code);
+                    act.sendEvent("key", "ok");
+                } catch (Throwable t) {
+                    act.sendEvent("key", "error");
+                }
+            }
+        }).start();
     }
 
     /** Abre una pantalla concreta de una app (la que la persona asignó a un botón). */

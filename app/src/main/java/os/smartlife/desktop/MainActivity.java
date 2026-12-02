@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
     }
 
     /* Preferencias del navegador (las cambia os.js desde Ajustes → Navegador). */
-    private volatile boolean brAdblock = true, brMobile = true, brNoImages = false, brCalm = true;
+    private volatile boolean brAdblock = true, brMobile = true, brNoImages = false, brCalm = true, brNoJs = false;
     /** Webs pensadas para TV (YouTube para TV): se manejan con sus propias teclas, a pantalla completa. */
     private volatile boolean tvMode = false;
     /** Webs de series y películas: piden navegador de escritorio para mostrar su reproductor. */
@@ -305,6 +305,7 @@ public class MainActivity extends Activity {
             brNoImages = o.optBoolean("noimg", false);
             brTextZoom = o.optInt("text", 100);
             brCalm = o.optBoolean("calm", true);
+            brNoJs = o.optBoolean("nojs", false);
         } catch (JSONException ignored) { }
         runOnUiThread(new Runnable() {
             @Override
@@ -362,6 +363,7 @@ public class MainActivity extends Activity {
         s.setUserAgentString(tvMode ? UA_TV : (deskSite || !brMobile) ? UA_DESKTOP : UA_MOBILE);
         s.setLoadsImagesAutomatically(!brNoImages);
         s.setTextZoom(brTextZoom);
+        s.setJavaScriptEnabled(tvMode || !brNoJs);
     }
 
     @SuppressWarnings("deprecation")
@@ -470,11 +472,15 @@ public class MainActivity extends Activity {
         sendEvent("br", o.toString());
     }
 
+    private int lastX = -1, lastY = -1, lastW = -1, lastH = -1;
+
     void browserShow(final int x, final int y, final int w, final int h) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (browser == null || browser.getUrl() == null) return;
+                if (browser.getVisibility() == View.VISIBLE && x == lastX && y == lastY && w == lastW && h == lastH) return;
+                lastX = x; lastY = y; lastW = w; lastH = h;
                 float d = getResources().getDisplayMetrics().density;
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.max(1, Math.round(w * d)), Math.max(1, Math.round(h * d)));
                 lp.leftMargin = Math.round(x * d);
