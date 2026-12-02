@@ -579,13 +579,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
+        if (web != null) { web.resumeTimers(); web.onResume(); }
         js("OS.onResume()");
     }
 
     @Override
     protected void onPause() {
-        if (web != null) web.onPause();
+        if (web != null) { web.onPause(); web.pauseTimers(); }
         if (browser != null) browser.onPause();
         super.onPause();
     }

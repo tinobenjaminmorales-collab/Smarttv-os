@@ -53,7 +53,9 @@ final class Net {
         }
     }
 
-    static HttpURLConnection open(String url) throws IOException {
+    static HttpURLConnection open(String url) throws IOException { return open(url, null); }
+
+    static HttpURLConnection open(String url, String range) throws IOException {
         for (int hop = 0; hop < 6; hop++) {
             URL u = new URL(url);
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
@@ -62,6 +64,7 @@ final class Net {
             c.setReadTimeout(30000);
             c.setInstanceFollowRedirects(false);
             c.setRequestProperty("User-Agent", "SmartLifeOS/2.0 (Android 4.4; TV)");
+            if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) {
                 String loc = c.getHeaderField("Location");

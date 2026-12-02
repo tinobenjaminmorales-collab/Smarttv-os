@@ -848,6 +848,45 @@ public class OsBridge {
         }).start();
     }
 
+    /** Descarga un texto (por ejemplo, el catálogo de películas) en segundo plano; llega como evento "fetch". */
+    @JavascriptInterface
+    public void fetchText(final String id, final String url) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("id", id);
+                    try {
+                        o.put("text", Net.getText(url));
+                        o.put("ok", true);
+                    } catch (Exception e) {
+                        o.put("ok", false);
+                        o.put("msg", Net.explain(e));
+                    }
+                } catch (JSONException ignored) { }
+                act.sendEvent("fetch", o.toString());
+            }
+        }).start();
+    }
+
+    /** Dirección local para reproducir o mostrar algo de internet con la conexión segura de SmartLife. */
+    @JavascriptInterface
+    public String proxyUrl(String url) { return StreamProxy.url(url); }
+
+    /** Antes de abrir Firefox: SmartLife suelta su navegador interno y memoria para que Firefox vaya más rápido. */
+    @JavascriptInterface
+    public void freeForApp() {
+        act.browserClose();
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (act.web != null) { act.web.clearCache(false); act.web.freeMemory(); }
+                System.gc();
+            }
+        });
+    }
+
     /** Abre una web en otro navegador instalado (por ejemplo Firefox). Devuelve "ok" o "error". */
     @JavascriptInterface
     public String openUrlWith(String pkg, String url) {

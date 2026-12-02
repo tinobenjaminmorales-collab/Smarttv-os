@@ -448,3 +448,9 @@ html, body, #os { background: #0b1020; }
 /* v9 · ajustes del panel de bienvenida */
 .qa.heroCta { position: static; left: auto; top: auto; }
 .wl-d { text-transform: none; }
+
+/* v10 · pósters de películas */
+.c-poster { width: 150px; height: 222px; }
+.c-poster .pic { background-color: #222a4d; }
+.row .c-poster { margin-right: 16px; }
+.mvg .c-poster { margin: 0 14px 22px 0; }

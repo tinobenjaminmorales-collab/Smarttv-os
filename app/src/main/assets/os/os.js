@@ -267,6 +267,12 @@ var mock = {
   tvApps: function () { return JSON.stringify([{ pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.RootActivity', app: 'TV', label: 'RootActivity', score: 17 }, { pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.SourceListActivity', app: 'TV', label: 'Fuente de entrada', score: 15 }]); },
   openTv: function () { toast('En la TV, aquí se abre la app de TV del fabricante.', 'tv'); return 'ok:TV'; },
   launchActivity: function () { toast('En la TV, aquí se abre la entrada asignada.', 'tv'); return 'ok'; },
+  fetchText: function (id) {
+    var t = ['His Girl Friday', 'Charlie Chaplin Festival', 'My Favorite Brunette', 'Royal Wedding', 'McLintock!', 'Scarlet Street', 'Penny Serenade', 'Road to Bali'];
+    mockEvent('fetch', { id: id, ok: true, text: JSON.stringify({ response: { docs: t.map(function (x, i) { return { identifier: 'demo_' + i, title: x, year: 1938 + i * 3 }; }) } }) }, 300);
+  },
+  proxyUrl: function (u) { return u; },
+  freeForApp: function () {},
   openUrlWith: function () { toast('En la TV, aquí se abre Firefox.', 'browser'); return 'ok'; },
   injectKey: function (k) { toast(k === 178 ? 'En la TV, aquí aparece su menú de fuentes.' : 'En la TV, aquí se pulsa la tecla TV.', 'tv'); },
   hasBundled: function (f) { return f === 'firefox-68.apk' ? 'no' : 'yes'; },
@@ -359,7 +365,7 @@ function gotThumb(p, d) {
    Entradas: apps del sistema, apps de Android, accesos
    ========================================================= */
 var SYS = {
-  browser: { n: 'Navegador', i: 'browser', c: '#1e4fd8', run: function () { if (useFirefox()) call('openUrlWith', FIREFOX.pkg, ''); else go('browser'); } },
+  browser: { n: 'Navegador', i: 'browser', c: '#1e4fd8', run: function () { if (useFirefox()) openFirefox(''); else go('browser'); } },
   store: { n: 'Tienda', i: 'store', c: '#6d28d9', run: function () { go('store'); } },
   media: { n: 'Multimedia', i: 'media', c: '#c2410c', run: function () { go('media'); } },
   apps: { n: 'Aplicaciones', i: 'apps', c: '#0f766e', run: function () { go('apps'); } },
@@ -669,8 +675,8 @@ D.addEventListener('contextmenu', function (e) { var f = closest(e.target, 'f');
    Páginas
    ========================================================= */
 var PAGES = {}, homeDirty = false;
-var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['tv', 'TV', 'tv'], ['apps', 'Apps', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
-  ['browser', 'Navegador', 'browser'], ['media', 'Multimedia', 'media'], ['settings', 'Ajustes', 'settings']];
+var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['movies', 'Películas', 'video'], ['tv', 'TV', 'tv'], ['apps', 'Apps', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
+  ['browser', 'Web', 'browser'], ['media', 'Galería', 'media'], ['settings', 'Ajustes', 'settings']];
 function go(id, opt) {
   var p = PAGES[id];
   if (!p) return;
@@ -881,6 +887,10 @@ function renderRows(keep) {
     add('Entradas de la TV', INPUT_ROW.map(function (k) { return appCard('sys:' + k); }).join(''), 'Fuentes, TV por cable, HDMI y AV', true);
     var sky = AAPPS.filter(function (a) { return a.pkg.indexOf('free.rm.skytube') === 0; }).map(function (a) { return appCard('and:' + a.pkg + '/' + a.cls); }).join('');
     add('Ver y escuchar', sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
+    var mvc = MV.comedy && MV.comedy !== 'loading' ? MV.comedy.slice(0, 14).map(posterCard).join('') : '';
+    add('Películas gratis: comedia', mvc, 'Clásicos libres y legales');
+    var mvr = MV.romance && MV.romance !== 'loading' ? MV.romance.slice(0, 14).map(posterCard).join('') : '';
+    add('Películas gratis: romance', mvr);
     add('Recientes', recentCards());
     add('Tus aplicaciones', S.dock.map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
     add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
@@ -1126,6 +1136,11 @@ var FIREFOX = { pkg: 'org.mozilla.firefox', n: 'Firefox 68', c: '#ea580c',
   url: 'https://ftp.mozilla.org/pub/mobile/releases/68.11.0/android-api-16/multi/fennec-68.11.0.multi.android-arm.apk',
   s: 'Navegador oficial de Mozilla. Motor propio, mucho más moderno que el de Android 4.4.' };
 function hasFirefox() { return INSTALLED[FIREFOX.pkg] != null; }
+function openFirefox(url) {
+  ICO = {}; THUMB = {}; thumbOrder = [];
+  call('freeForApp');
+  return call('openUrlWith', FIREFOX.pkg, url || '');
+}
 function useFirefox() { return S.brApp !== 'smartlife' && hasFirefox(); }
 function installFirefox() {
   if (call('hasBundled', 'firefox-68.apk') === 'yes') { toast('Instalando Firefox…', 'download'); call('installBundled', 'firefox-68.apk'); return; }
@@ -1139,7 +1154,7 @@ function firefoxCard() {
   var inst = hasFirefox(), d = DL[FIREFOX.pkg];
   var badge = inst ? 'Instalado · Abrir' : d && d.state === 'progress' ? 'Descargando ' + d.pct + '%' : 'Instalar';
   return '<button class="f card c-store" data-key="bd:' + FIREFOX.pkg + '" data-c="' + act(function () {
-    if (inst) call('openUrlWith', FIREFOX.pkg, ''); else installFirefox();
+    if (inst) openFirefox(''); else installFirefox();
   }) + '"><span class="ph-ic logo" style="' + logoBg(FIREFOX.c) + '">' + ic('browser') + '</span><span class="tx"><b>' + esc(FIREFOX.n) + '</b><span>' + esc(FIREFOX.s) + '</span><em class="ok">' + badge + '</em></span></button>';
 }
 var BUNDLED = [{ file: 'skytube-tv.apk', pkg: 'free.rm.skytube.tv', n: 'SkyTube TV', s: 'YouTube sin anuncios, con botón de calidad. Versión mejorada para tu TV.', c: '#be185d' }];
@@ -1361,6 +1376,81 @@ function openPath(p, isDir, siblings) {
   else if (call('openFile', p) === 'noapp') toast('Ninguna aplicación de la TV puede abrir este archivo.', 'info');
 }
 
+/* ---------- Películas gratis ----------
+   Películas de dominio público de la colección «feature_films» de Internet Archive (archive.org).
+   Se reproducen en el reproductor de SmartLife a través del puente local de vídeo. */
+var MV_CATS = [['comedy', 'Comedia'], ['romance', 'Romance'], ['drama', 'Drama'], ['adventure', 'Aventura'], ['western', 'Western'],
+  ['musical', 'Musical'], ['horror', 'Terror'], ['animation', 'Animación'], ['science fiction', 'Ciencia ficción']];
+var MV = {}, mvCat = 'comedy', FETCHCB = {}, fetchSeq = 0;
+function fetchJ(url, cb) { var id = 'f' + (++fetchSeq); FETCHCB[id] = cb; call('fetchText', id, url); }
+function prox(u) { var r = call('proxyUrl', u); return r || u; }
+function mvUrl(subj) {
+  var q = 'collection:feature_films AND subject:("' + subj + '") AND format:("h.264" OR "512Kb MPEG4")';
+  return 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(q) + '&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&sort%5B%5D=downloads+desc&rows=48&output=json';
+}
+function loadMovies(cat, cb) {
+  if (MV[cat] && MV[cat] !== 'loading') { if (cb) cb(); return; }
+  MV[cat] = 'loading';
+  fetchJ(mvUrl(cat), function (r) {
+    var d = r && r.ok ? J(r.text) : null;
+    MV[cat] = d && d.response ? d.response.docs.filter(function (x) { return x.title && x.identifier.indexOf('.') < 0; }) : null;
+    if (!MV[cat]) toast('No se pudo cargar el catálogo de películas. Revisa la conexión a internet.', 'info');
+    if (cb) cb();
+  });
+}
+function posterCard(m) {
+  var img = native ? prox('https://archive.org/services/img/' + m.identifier) : mockSvg(150, 222, tintOf(m.identifier), '');
+  return '<button class="f card c-poster" data-key="mv:' + esc(m.identifier) + '" data-c="' + act(function () { movieDialog(m); }) + '">' +
+    '<span class="pic" style="background-image:url(&quot;' + esc(img) + '&quot;)"></span><span class="cap">' + esc(m.title) + (m.year ? '<small>' + esc(m.year) + '</small>' : '') + '</span></button>';
+}
+function movieDialog(m) {
+  dialog('<div class="hd"><span class="ph-ic logo" style="' + logoBg('#7c3aed') + '">' + ic('video') + '</span><div><h3>' + esc(m.title) + '</h3><div class="meta">' + (m.year ? esc(m.year) + ' · ' : '') + 'Dominio público · Internet Archive</div></div></div>' +
+    '<p>Película libre y gratuita. «Ver» usa la mejor calidad (480p); «Liviana» (240p) va más fluida en conexiones lentas.</p>',
+    [{ l: 'Ver', i: 'play', pri: true, fn: function () { playMovie(m, true); } }, { l: 'Liviana', i: 'bolt', fn: function () { playMovie(m, false); } }, { l: 'Cerrar', i: 'close' }]);
+}
+function playMovie(m, hi) {
+  if (!native) { openPlayer([{ p: 'https://archive.org/download/' + m.identifier, k: 'video', n: m.title, url: true }], 0); return; }
+  toast('Preparando «' + m.title + '»…', 'video');
+  fetchJ('https://archive.org/metadata/' + encodeURIComponent(m.identifier) + '/files', function (r) {
+    var d = r && r.ok ? J(r.text) : null, files = d ? (d.result || d.files || []) : [], best = null, low = null;
+    files.forEach(function (f) {
+      var n = (f.name || '').toLowerCase();
+      if (n.slice(-4) !== '.mp4') return;
+      if (f.format === '512Kb MPEG4') low = low || f; else if (f.format === 'h.264' || f.format === 'MPEG4') best = best || f;
+    });
+    var f = hi ? (best || low) : (low || best);
+    if (!f) { toast('Esta película no tiene un vídeo compatible. Prueba otra.', 'info'); return; }
+    var u = 'https://archive.org/download/' + encodeURIComponent(m.identifier) + '/' + f.name.split('/').map(encodeURIComponent).join('/');
+    addRecent({ k: 'mv:' + m.identifier, t: m.title });
+    openPlayer([{ p: prox(u), k: 'video', n: m.title, url: true }], 0);
+  });
+}
+PAGES.movies = {
+  id: 'movies',
+  build: function () {
+    var tabs = MV_CATS.map(function (c) { return '<button class="f tab" data-s="' + c[0] + '">' + c[1] + '</button>'; }).join('');
+    this.el.innerHTML = '<div class="vs"><div class="ph"><h1>Películas gratis</h1><p>Clásicos libres y legales: dominio público de Internet Archive.</p></div>' +
+      '<div class="toolbar" style="flex-wrap:wrap">' + tabs + '</div><div class="grid mvg"></div></div>';
+    var self = this;
+    $$('.toolbar .tab', this.el).forEach(function (t) { t.onclick = function () { mvCat = t.getAttribute('data-s'); self.render(); }; });
+  },
+  render: function () {
+    var el = this.el, g = $('.mvg', el), self = this;
+    $$('.toolbar .tab', el).forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-s') === mvCat); });
+    var l = MV[mvCat];
+    if (!l || l === 'loading') {
+      g.innerHTML = '<div class="empty">Cargando películas…</div>';
+      var cat = mvCat;
+      loadMovies(cat, function () { if (page === PAGES.movies && mvCat === cat) { self.render(); focusScope($('.mvg .card', el)); } });
+      return;
+    }
+    g.innerHTML = l.map(posterCard).join('') || '<div class="empty">No hay películas en esta categoría.</div>';
+    bindCards(g);
+  },
+  first: function () { return $('.mvg .card', this.el) || $('.toolbar .tab.on', this.el); },
+  onShow: function () { this.render(); }
+};
+
 /* ---------- Archivos ---------- */
 var FX = { path: null };
 function filePlaces() {
@@ -1473,7 +1563,7 @@ function plLoad() {
   $('.pmsg', p).hidden = true;
   $('h2', p).textContent = it.n || baseName(it.p);
   PL.sec = -1;
-  addRecent({ k: 'file:' + it.p, t: it.n || baseName(it.p) });
+  if (!it.url) addRecent({ k: 'file:' + it.p, t: it.n || baseName(it.p) });
   clearInterval(PL.slide);
   if (it.k === 'image') {
     v.pause(); v.removeAttribute('src'); v.hidden = true;
@@ -1486,7 +1576,7 @@ function plLoad() {
     v.hidden = false;
     $('.tl', p).style.visibility = '';
     if (!native) { v.removeAttribute('src'); plMsg('Vista previa: en la TV aquí se reproduce «' + (it.n || baseName(it.p)) + '».', false); osdShow(); return; }
-    v.src = fileUrl(it.p);
+    v.src = it.url ? it.p : fileUrl(it.p);
     try { v.play(); } catch (e) { /* algunos formatos tardan en cargar */ }
   }
   osdShow();
@@ -1581,7 +1671,7 @@ function brOpen(raw) {
   var u = ytTv(brNormalize(raw)), el = PAGES.browser.el;
   if (!u) return;
   if (useFirefox() && !isTvSite(u)) {
-    if (call('openUrlWith', FIREFOX.pkg, u) === 'ok') { addHistory(u, domain(u)); return; }
+    if (openFirefox(u) === 'ok') { addHistory(u, domain(u)); return; }
   }
   if (page !== PAGES.browser) { go('browser', { url: u }); return; }
   BR.url = u; BR.title = '';
@@ -1729,6 +1819,7 @@ function seRender(keepA) {
       srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
       srow('Quitar animaciones de las webs', 'Las páginas se mueven más fluidas en esta TV.', tgl('br:calm', S.br.calm !== false)) +
       srow('Modo ultraligero', 'Sin JavaScript: noticias y blogs vuelan, pero algunas webs dejan de funcionar. YouTube para TV no se ve afectado.', tgl('br:nojs', !!S.br.nojs)) +
+      srow('Optimizar Firefox', 'Ajustes de Firefox que lo hacen ir mucho más rápido en esta TV.', bt('ffguide', 'Ver cómo', 'bolt')) +
       srow('Probar Netflix y Disney+', 'Comprueba en esta TV si el navegador puede reproducir series y películas protegidas.', bt('drmtest', 'Probar ahora', 'play', true)) +
       srow('YouTube en modo TV', 'YouTube se abre en su versión para televisores, a pantalla completa y manejable con el mando. Menú: volver a SmartLife.', ic('check')) +
       srow('Tamaño del texto', 'Para leer cómodo desde el sofá.', '<span class="seg">' + tz + '</span>') +
@@ -1813,6 +1904,16 @@ function seAct(a) {
   else if (a.indexOf('brapp:') === 0) { S.brApp = a.slice(6); toast(a.slice(6) === 'firefox' ? 'Las webs se abrirán en Firefox.' : 'Las webs se abrirán en el navegador de SmartLife.', 'check'); }
   else if (a === 'ffinstall') { installFirefox(); return; }
   else if (a === 'drmtest') { drmTest(); return; }
+  else if (a === 'ffguide') {
+    dialog('<h3>Firefox más rápido</h3>' +
+      '<p style="margin:0 0 6px">SmartLife ya libera memoria y se detiene por completo cuando abres Firefox. Además, dentro de Firefox (menú ⋮ → Ajustes):</p>' +
+      '<p style="margin:0 0 6px">1. <b>Privacidad → Protección contra rastreo: activada.</b> Bloquea rastreadores: las páginas cargan bastante más rápido.</p>' +
+      '<p style="margin:0 0 6px">2. <b>Avanzado → Restaurar pestañas: no.</b> Firefox arranca vacío y más rápido.</p>' +
+      '<p style="margin:0 0 6px">3. <b>Avanzado → Mostrar imágenes: solo con Wi-Fi o bloqueadas</b> si quieres máxima velocidad para leer.</p>' +
+      '<p>4. Cierra las pestañas que no uses: cada una ocupa memoria.</p>',
+      [{ l: 'Abrir Firefox', i: 'browser', pri: true, fn: function () { openFirefox(''); } }, { l: 'Cerrar', i: 'close' }]);
+    return;
+  }
   else if (a.indexOf('br:') === 0) { S.br[a.slice(3)] = !S.br[a.slice(3)]; call('browserConfig', JSON.stringify(S.br)); }
   else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
   else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
@@ -1912,7 +2013,7 @@ function buildShell() {
   $$('.ri[data-p]').forEach(function (b) { b.onclick = function () {
     var p = b.getAttribute('data-p');
     if (p === 'tv') openSource('tv');
-    else if (p === 'browser' && useFirefox()) call('openUrlWith', FIREFOX.pkg, '');
+    else if (p === 'browser' && useFirefox()) openFirefox('');
     else go(p);
   }; });
   $('.ri[data-a="power"]').onclick = powerMenu;
@@ -1929,6 +2030,7 @@ function boot() {
   setInterval(updateNet, 30000);
   W.addEventListener('resize', applyScale);
   setTimeout(function () { call('findMedia'); }, 4000);
+  setTimeout(function () { loadMovies('comedy', function () { loadMovies('romance', function () { if (page === PAGES.home && !popEl && !modalEl) renderRows(true); }); }); }, 7000);
   // Firefox viene dentro de SmartLife: se instala solo la primera vez (hasta 2 intentos si se cancela)
   setTimeout(function () {
     if (hasFirefox() || (S.ffTries || 0) >= 2 || call('hasBundled', 'firefox-68.apk') !== 'yes') return;
@@ -2006,6 +2108,8 @@ var OS = W.OS = {
       brStar();
     } else if (name === 'key' && data !== 'ok') {
       toast('Tu TV no aceptó la tecla. Asigna la app de TV en Ajustes → Entradas de TV.', 'info');
+    } else if (name === 'fetch') {
+      if (d && FETCHCB[d.id]) { var cb = FETCHCB[d.id]; delete FETCHCB[d.id]; cb(d); }
     } else if (name === 'brssl') {
       toast('Esta web tiene un certificado de seguridad no válido y no se abrió para protegerte.', 'shield');
     } else if (name === 'brfocus') {
