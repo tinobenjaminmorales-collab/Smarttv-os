@@ -92,7 +92,7 @@ svg.i .dim { opacity: .3; }
 .row h3 small { font-size: 14px; color: #9aa1b5; font-weight: 400; margin-left: 10px; }
 .vp { position: relative; overflow: hidden; height: 190px; }
 .hs { position: absolute; left: 48px; top: 12px; display: flex; white-space: nowrap; }
-.card { position: relative; flex: none; margin-right: 18px; border-radius: 14px; background: #1e2230; overflow: hidden; -webkit-transform: translateZ(0); transform: translateZ(0); }
+.card { position: relative; flex: none; margin-right: 18px; border-radius: 14px; background: #1e2230; overflow: hidden; }
 .anim .card { transition: -webkit-transform .18s ease, box-shadow .18s ease; transition: transform .18s ease, box-shadow .18s ease; }
 .card.focus { -webkit-transform: scale(1.09); transform: scale(1.09); box-shadow: 0 0 0 3px #fff, 0 12px 26px rgba(0,0,0,.55); z-index: 5; }
 .lite .card.focus { box-shadow: 0 0 0 3px #fff; }
@@ -241,3 +241,93 @@ svg.i .dim { opacity: .3; }
 /* ---------- modo ligero: sin sombras ni degradados costosos ---------- */
 .lite .slide .shade { background-image: none; background: rgba(12,14,20,.55); }
 .lite #pop, .lite .card.focus { box-shadow: 0 0 0 3px #fff; }
+
+/* =========================================================
+   Color y movimiento (v3)
+   Todas las animaciones son de transform u opacity: las hace la GPU
+   sin redibujar la página. El modo ligero y «Animaciones» las apagan.
+   ========================================================= */
+@-webkit-keyframes slFloatA { 0% { -webkit-transform: translate(0, 0) scale(1); } 50% { -webkit-transform: translate(120px, 60px) scale(1.15); } 100% { -webkit-transform: translate(0, 0) scale(1); } }
+@keyframes slFloatA { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(120px, 60px) scale(1.15); } 100% { transform: translate(0, 0) scale(1); } }
+@-webkit-keyframes slFloatB { 0% { -webkit-transform: translate(0, 0) scale(1.1); } 50% { -webkit-transform: translate(-140px, -40px) scale(.95); } 100% { -webkit-transform: translate(0, 0) scale(1.1); } }
+@keyframes slFloatB { 0% { transform: translate(0, 0) scale(1.1); } 50% { transform: translate(-140px, -40px) scale(.95); } 100% { transform: translate(0, 0) scale(1.1); } }
+@-webkit-keyframes slPop { 0% { -webkit-transform: scale(1); } 55% { -webkit-transform: scale(1.14); } 100% { -webkit-transform: scale(1.09); } }
+@keyframes slPop { 0% { transform: scale(1); } 55% { transform: scale(1.14); } 100% { transform: scale(1.09); } }
+@-webkit-keyframes slRise { from { opacity: 0; -webkit-transform: translateY(26px); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes slRise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@-webkit-keyframes slShine { from { -webkit-transform: translateX(-120%) skewX(-20deg); } to { -webkit-transform: translateX(260%) skewX(-20deg); } }
+@keyframes slShine { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(260%) skewX(-20deg); } }
+@-webkit-keyframes slToast { from { opacity: 0; -webkit-transform: translateX(60px); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes slToast { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
+@-webkit-keyframes slOrb { 0% { -webkit-transform: translateY(0); } 50% { -webkit-transform: translateY(-18px); } 100% { -webkit-transform: translateY(0); } }
+@keyframes slOrb { 0% { transform: translateY(0); } 50% { transform: translateY(-18px); } 100% { transform: translateY(0); } }
+@-webkit-keyframes slKen { from { -webkit-transform: scale(1); } to { -webkit-transform: scale(1.12); } }
+@keyframes slKen { from { transform: scale(1); } to { transform: scale(1.12); } }
+@-webkit-keyframes slSplash { 0% { opacity: 0; -webkit-transform: scale(.6) rotate(-90deg); } 60% { opacity: 1; -webkit-transform: scale(1.08) rotate(8deg); } 100% { opacity: 1; -webkit-transform: none; } }
+@keyframes slSplash { 0% { opacity: 0; transform: scale(.6) rotate(-90deg); } 60% { opacity: 1; transform: scale(1.08) rotate(8deg); } 100% { opacity: 1; transform: none; } }
+@-webkit-keyframes slPress { 0% { -webkit-transform: scale(1.09); } 50% { -webkit-transform: scale(.97); } 100% { -webkit-transform: scale(1.09); } }
+@keyframes slPress { 0% { transform: scale(1.09); } 50% { transform: scale(.97); } 100% { transform: scale(1.09); } }
+
+/* fondo vivo: dos manchas de color que se mueven despacio detrás de todo */
+#ambient { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+#ambient span { position: absolute; width: 760px; height: 760px; border-radius: 50%; opacity: .55; }
+#ambient .a1 { left: -200px; top: -260px; background: radial-gradient(circle, rgba(99,102,241,.55) 0%, rgba(99,102,241,0) 65%); }
+#ambient .a2 { right: -240px; bottom: -320px; background: radial-gradient(circle, rgba(236,72,153,.45) 0%, rgba(236,72,153,0) 65%); }
+#ambient .a3 { left: 420px; top: 260px; width: 560px; height: 560px; background: radial-gradient(circle, rgba(20,184,166,.35) 0%, rgba(20,184,166,0) 65%); }
+.anim #ambient .a1 { -webkit-animation: slFloatA 26s ease-in-out infinite; animation: slFloatA 26s ease-in-out infinite; }
+.anim #ambient .a2 { -webkit-animation: slFloatB 32s ease-in-out infinite; animation: slFloatB 32s ease-in-out infinite; }
+.anim #ambient .a3 { -webkit-animation: slFloatB 38s ease-in-out infinite reverse; animation: slFloatB 38s ease-in-out infinite reverse; }
+.lite #ambient { display: none; }
+#pages { background: transparent; }
+
+/* barra lateral: cada sección con su color */
+.ri[data-p="search"] { color: #93c5fd; } .ri[data-p="home"] { color: #a5b4fc; } .ri[data-p="tv"] { color: #67e8f9; }
+.ri[data-p="apps"] { color: #6ee7b7; } .ri[data-p="store"] { color: #d8b4fe; } .ri[data-p="browser"] { color: #7dd3fc; }
+.ri[data-p="media"] { color: #fdba74; } .ri[data-p="settings"] { color: #cbd5e1; } .ri[data-a="power"] { color: #fda4af; }
+.ri.cur { background: rgba(255,255,255,.12); }
+.ri.focus { background-image: linear-gradient(135deg, rgba(99,102,241,.55), rgba(236,72,153,.45)); color: #fff; box-shadow: 0 0 0 3px #fff; }
+.anim .ri .lb { transition: opacity .25s ease, -webkit-transform .25s ease; transition: opacity .25s ease, transform .25s ease; }
+.anim #rail.open .ri:nth-child(3) .lb { transition-delay: .02s; } .anim #rail.open .ri:nth-child(4) .lb { transition-delay: .04s; }
+.anim #rail.open .ri:nth-child(5) .lb { transition-delay: .06s; } .anim #rail.open .ri:nth-child(6) .lb { transition-delay: .08s; }
+.anim #rail.open .ri:nth-child(7) .lb { transition-delay: .1s; } .anim #rail.open .ri:nth-child(8) .lb { transition-delay: .12s; }
+.anim #rail.open .ri:nth-child(9) .lb { transition-delay: .14s; }
+.logo svg.i { color: #f0abfc; }
+
+/* pestañas y títulos con color */
+.tab.on { background-image: linear-gradient(120deg, #818cf8, #f472b6); color: #fff; }
+.tab.focus { box-shadow: 0 0 0 3px #fff; }
+.row h3:before { content: ''; display: inline-block; width: 6px; height: 18px; border-radius: 3px; margin-right: 12px; vertical-align: -2px; background-image: linear-gradient(180deg, #818cf8, #f472b6); }
+.row:nth-child(3n+2) h3:before { background-image: linear-gradient(180deg, #2dd4bf, #60a5fa); }
+.row:nth-child(3n+3) h3:before { background-image: linear-gradient(180deg, #fbbf24, #fb7185); }
+.btn.pri { background-image: linear-gradient(120deg, #ffffff, #e0e7ff); }
+
+/* tarjetas: anillo de color, brillo que cruza y pequeño rebote al seleccionar */
+.card.focus { box-shadow: 0 0 0 3px #fff, 0 0 26px rgba(129,140,248,.65), 0 14px 28px rgba(0,0,0,.5); }
+.anim .card.focus { -webkit-animation: slPop .28s ease-out; animation: slPop .28s ease-out; }
+.card:after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; opacity: 0;
+  background-image: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.28) 50%, rgba(255,255,255,0) 100%); }
+.anim .card.focus:after { opacity: 1; -webkit-animation: slShine .75s ease-out .05s 1 both; animation: slShine .75s ease-out .05s 1 both; }
+.card.c-app:after { border-radius: 14px; }
+.anim .card.press { -webkit-animation: slPress .2s ease-out; animation: slPress .2s ease-out; }
+.anim .rise { -webkit-animation: slRise .45s ease-out both; animation: slRise .45s ease-out both; }
+.lite .card.focus { box-shadow: 0 0 0 3px #fff; }
+.lite .card:after { display: none; }
+
+/* destacado: círculos que flotan y foto con zoom lento */
+.anim .slide.on .art .orb { -webkit-animation: slOrb 6s ease-in-out infinite; animation: slOrb 6s ease-in-out infinite; }
+.anim .slide.on .art .orb2 { -webkit-animation: slOrb 4.5s ease-in-out infinite reverse; animation: slOrb 4.5s ease-in-out infinite reverse; }
+.slide .art .orb { background-image: radial-gradient(circle at 30% 30%, rgba(255,255,255,.22), rgba(255,255,255,.04)); }
+.anim .slide.on.photo { -webkit-animation: slKen 9s ease-out both; animation: slKen 9s ease-out both; }
+.dots span.on { background-image: linear-gradient(90deg, #a5b4fc, #f9a8d4); }
+
+/* avisos y pantalla de arranque */
+.anim .toast { -webkit-animation: slToast .3s ease-out; animation: slToast .3s ease-out; }
+.toast { border-left: 4px solid #818cf8; }
+#splash { background-image: radial-gradient(circle at 50% 45%, #312e81 0%, #0c0e14 60%); }
+#splash svg.i { color: #f0abfc; -webkit-animation: slSplash .8s ease-out both; animation: slSplash .8s ease-out both; }
+#splash b { -webkit-animation: slRise .6s ease-out .25s both; animation: slRise .6s ease-out .25s both; }
+
+/* navegador a pantalla completa (YouTube y webs para TV) */
+.imm .brbar { -webkit-transform: translateY(-80px); transform: translateY(-80px); }
+.anim .brbar { transition: -webkit-transform .25s ease; transition: transform .25s ease; }
+.imm .brview { top: 0; }

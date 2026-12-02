@@ -14,6 +14,7 @@ filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se mane
 | **Tus aplicaciones** | Fila con el color de cada app (sacado de su icono). Al seleccionar una, crece y muestra su nombre. Con **OK mantenido** o **Menú**: Abrir, Mover (◀ ▶), Quitar de Inicio, Información de la app y Desinstalar. Las apps nuevas se añaden solas al final. |
 | **Aplicaciones** | Todas las apps instaladas, ordenables por A–Z, más usadas o recientes. |
 | **Tienda** | Tres catálogos de apps gratuitas combinados (F-Droid, su archivo de versiones antiguas e IzzyOnDroid), **filtrados a las que funcionan en Android 4.4 y en el procesador de tu TV**. Categorías, búsqueda, ficha de cada app, descarga con progreso, instalación, actualizaciones y desinstalación. También instala .apk desde un USB o desde una dirección web. |
+| **YouTube para TV** | Cualquier enlace de YouTube se abre en **YouTube para TV**, la versión hecha para televisores: pantalla completa, se maneja con las flechas, OK y Atrás del mando. **Menú** vuelve a SmartLife. Acceso directo en la fila «Ver y escuchar». |
 | **Navegador** | Optimizado para la TV: **bloquea anuncios y rastreadores**, pide la **versión móvil** de las webs (más ligera), modo **ahorro de datos** sin imágenes, tamaño de texto y zoom. Barra de direcciones, atrás, adelante, recargar, favoritos (★) e historial. Las páginas se recorren con las flechas: el foco salta entre enlaces y botones, y si no hay nada en esa dirección, la página se desplaza. |
 | **Multimedia** | Vídeos, fotos y música encontrados en la memoria y los USB (con miniaturas), y un explorador de carpetas. Reproductor y visor a pantalla completa con controles que se ocultan solos, presentación de fotos y teclas multimedia del mando. |
 | **Buscar** | Busca a la vez en tus apps, en la Tienda y en internet. |
@@ -47,12 +48,19 @@ filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se mane
   de la página, así que ninguna web puede tocar tus archivos ni tus apps. Como el WebView de 4.4 no mueve
   el foco con las flechas, se le inyecta `pagenav.js`.
 
+**Color y animaciones**
+- Fondo con manchas de color que se mueven, cada sección con su color, tarjetas que rebotan y brillan al seleccionarlas, filas que entran escalonadas y arranque animado.
+- Todo usa solo `transform` y `opacity` (lo mueve la GPU sin redibujar). El modo ligero y el interruptor «Animaciones» lo apagan.
+
 **Rendimiento**
 - Sin fuentes descargadas (Roboto del sistema), iconos SVG de pocos bytes.
 - Iconos de apps y miniaturas cargados poco a poco y solo cuando hacen falta; las miniaturas
   se generan en un único hilo, con un máximo de 320 px y como mucho 90 en memoria.
 - **Modo ligero** (quita sombras y degradados) y **animaciones** desactivables.
 - Si Android avisa de poca memoria, se vacían las cachés de imágenes.
+- Las tarjetas no reservan memoria gráfica propia: solo la seleccionada se anima.
+- Al mantener una flecha, la selección avanza como máximo un paso cada 85 ms, para que no se trabe.
+- En las webs: bloqueo de anuncios, versión móvil y opción para quitar sus animaciones.
 
 ## Instalar en la TV (fácil)
 

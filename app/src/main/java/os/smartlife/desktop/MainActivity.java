@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        s.setRenderPriority(WebSettings.RenderPriority.HIGH);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -143,6 +144,11 @@ public class MainActivity extends Activity {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         boolean inBrowser = browser != null && browser.getVisibility() == View.VISIBLE && browser.hasFocus();
 
+        if (inBrowser && tvMode && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DPAD_CENTER)) {
+            int to = k == KeyEvent.KEYCODE_BACK ? KeyEvent.KEYCODE_ESCAPE : KeyEvent.KEYCODE_ENTER;
+            if (e.getRepeatCount() == 0) browser.dispatchKeyEvent(new KeyEvent(e.getAction(), to));
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_BACK) {
             if (up) {
                 if (inBrowser) {
@@ -242,11 +248,18 @@ public class MainActivity extends Activity {
     }
 
     /* Preferencias del navegador (las cambia os.js desde Ajustes → Navegador). */
-    private volatile boolean brAdblock = true, brMobile = true, brNoImages = false;
+    private volatile boolean brAdblock = true, brMobile = true, brNoImages = false, brCalm = true;
+    /** Webs pensadas para TV (YouTube para TV): se manejan con sus propias teclas, a pantalla completa. */
+    private volatile boolean tvMode = false;
     private volatile int brTextZoom = 100;
     private Set<String> adHosts;
     private final Set<String> sslOk = new HashSet<String>();
     private static final String UA_MOBILE = "Mozilla/5.0 (Linux; Android 4.4.4; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/33.0.0.0 Mobile Safari/537.36";
+    /** Identificador de navegador de televisor: YouTube responde con su versión para TV. */
+    private static final String UA_TV = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.3) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.3 TV Safari/538.1";
+    private static final String CALM_JS = "(function(){if(window.__slcalm)return;window.__slcalm=1;var s=document.createElement('style');"
+        + "s.textContent='*,*:before,*:after{-webkit-transition:none!important;transition:none!important;-webkit-animation-duration:0s!important;animation-duration:0s!important}';"
+        + "(document.head||document.documentElement).appendChild(s);})()";
     private static final String UA_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/33.0.0.0 Safari/537.36";
 
     private Set<String> adHosts() {
@@ -290,6 +303,7 @@ public class MainActivity extends Activity {
             brMobile = o.optBoolean("mobile", true);
             brNoImages = o.optBoolean("noimg", false);
             brTextZoom = o.optInt("text", 100);
+            brCalm = o.optBoolean("calm", true);
         } catch (JSONException ignored) { }
         runOnUiThread(new Runnable() {
             @Override
@@ -297,9 +311,40 @@ public class MainActivity extends Activity {
         });
     }
 
+    static boolean isTvSite(String url) {
+        if (url == null) return false;
+        Uri u = Uri.parse(url);
+        String h = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.US);
+        return (h.equals("youtube.com") || h.endsWith(".youtube.com")) && u.getPath() != null && u.getPath().startsWith("/tv");
+    }
+
+    /** Cualquier enlace de YouTube se abre en YouTube para TV (más ligera y hecha para el mando). */
+    static String toTvSite(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.US);
+            boolean yt = h.equals("youtube.com") || h.equals("www.youtube.com") || h.equals("m.youtube.com");
+            boolean short_ = h.equals("youtu.be");
+            if (!yt && !short_) return url;
+            String path = u.getPath() == null ? "" : u.getPath();
+            if (yt && path.startsWith("/tv")) return url;
+            if (yt && !(path.equals("") || path.equals("/") || path.startsWith("/watch") || path.startsWith("/results"))) return url;
+            String id = short_ ? path.replace("/", "") : u.getQueryParameter("v");
+            return "https://www.youtube.com/tv" + (id != null && id.length() > 5 ? "#/watch?v=" + id : "");
+        } catch (Exception e) {
+            return url;
+        }
+    }
+
+    private void setTvMode(boolean on) {
+        if (tvMode == on || browser == null) return;
+        tvMode = on;
+        applyBrowserSettings();
+    }
+
     private void applyBrowserSettings() {
         WebSettings s = browser.getSettings();
-        s.setUserAgentString(brMobile ? UA_MOBILE : UA_DESKTOP);
+        s.setUserAgentString(tvMode ? UA_TV : brMobile ? UA_MOBILE : UA_DESKTOP);
         s.setLoadsImagesAutomatically(!brNoImages);
         s.setTextZoom(brTextZoom);
     }
@@ -333,7 +378,16 @@ public class MainActivity extends Activity {
         browser.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
-                if (url.startsWith("http://") || url.startsWith("https://")) return false;
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    String to = toTvSite(url);
+                    boolean tv = isTvSite(to);
+                    if (!to.equals(url) || tv != tvMode) {
+                        setTvMode(tv);
+                        v.loadUrl(to);
+                        return true;
+                    }
+                    return false;
+                }
                 return true; // enlaces raros (intent:, market:, file:) no se abren aquí
             }
 
@@ -375,8 +429,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView v, String url) {
-                String nav = pageNav();
-                if (nav.length() > 0) v.evaluateJavascript(nav, null);
+                if (!tvMode) {
+                    String nav = pageNav();
+                    if (nav.length() > 0) v.evaluateJavascript(nav, null);
+                    if (brCalm) v.evaluateJavascript(CALM_JS, null);
+                }
                 reportBrowser(false);
             }
         });
@@ -396,6 +453,7 @@ public class MainActivity extends Activity {
             o.put("url", browser.getUrl());
             o.put("title", browser.getTitle());
             o.put("loading", loading);
+            o.put("tv", tvMode);
         } catch (JSONException ignored) { }
         sendEvent("br", o.toString());
     }
@@ -436,7 +494,9 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 ensureBrowser();
-                browser.loadUrl(url);
+                String to = toTvSite(url);
+                setTvMode(isTvSite(to));
+                browser.loadUrl(to);
             }
         });
     }

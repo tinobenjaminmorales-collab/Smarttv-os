@@ -135,7 +135,7 @@ var DEF = {
     { t: 'Noticias', u: 'https://news.google.com/?hl=es' }
   ],
   history: [], recents: [], counts: {}, inputs: {},
-  br: { adblock: true, mobile: true, noimg: false, text: 100 },
+  br: { adblock: true, mobile: true, noimg: false, calm: true, text: 100 },
   repos: 'https://f-droid.org/repo, https://f-droid.org/archive, https://apt.izzysoft.de/fdroid/repo'
 };
 var S = loadS();
@@ -283,7 +283,7 @@ function loadApps() {
   INSTALLED = J(call('installedVersions')) || {};
   var keys = AAPPS.map(function (a) { return 'and:' + a.pkg + '/' + a.cls; });
   if (!S.dock) {
-    S.dock = ['sys:browser', 'sys:store', 'sys:media'].concat(keys.slice(0, 10)).concat(['sys:settings']);
+    S.dock = ['sys:youtube', 'sys:browser', 'sys:store', 'sys:media'].concat(keys.slice(0, 10)).concat(['sys:settings']);
     S.known = keys;
   } else {
     // apps recién instaladas: se añaden al final de la fila de Inicio
@@ -352,8 +352,17 @@ var SYS = {
   hdmi1: { n: 'HDMI 1', i: 'hdmi', c: '#1e3a8a', run: function () { openSource('hdmi1'); } },
   hdmi2: { n: 'HDMI 2', i: 'hdmi', c: '#312e81', run: function () { openSource('hdmi2'); } },
   hdmi3: { n: 'HDMI 3', i: 'hdmi', c: '#4c1d95', run: function () { openSource('hdmi3'); } },
-  av: { n: 'AV', i: 'av', c: '#7c2d12', run: function () { openSource('av'); } }
+  av: { n: 'AV', i: 'av', c: '#7c2d12', run: function () { openSource('av'); } },
+  youtube: { n: 'YouTube', i: 'play', c: '#dc2626', run: function () { go('browser', { url: YT_TV }); } }
 };
+var YT_TV = 'https://www.youtube.com/tv';
+function isTvSite(u) { return /^https?:\/\/(www\.|m\.)?youtube\.com\/tv/i.test(u || ''); }
+function ytTv(u) {
+  var m = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)(\/[^?#]*)?(\?[^#]*)?/i.exec(u || '');
+  if (!m || isTvSite(u)) return u;
+  var id = /[?&]v=([\w-]{6,})/.exec(m[4] || '') || (m[2].toLowerCase() === 'youtu.be' ? /^\/([\w-]{6,})/.exec(m[3] || '') : null);
+  return YT_TV + (id ? '#/watch?v=' + id[1] : '');
+}
 var INPUTS = ['tv', 'hdmi1', 'hdmi2', 'hdmi3', 'av'];
 /* Abre una entrada: la pantalla que la persona asignó, o la app de TV del fabricante. */
 function openSource(kind) {
@@ -497,6 +506,7 @@ function ok() {
   if (!e) { focusScope(); return; }
   if (e.tagName === 'INPUT') { e.focus(); call('showKeyboard'); return; }
   if (playerOpen) osdShow();
+  if (e.classList.contains('card')) { e.classList.add('press'); setTimeout(function () { e.classList.remove('press'); }, 220); }
   e.click();
 }
 function back() {
@@ -514,7 +524,7 @@ function back() {
   }
 }
 
-var okDown = false, okLong = false;
+var okDown = false, okLong = false, lastNav = 0;
 D.addEventListener('keydown', function (e) {
   var k = e.keyCode;
   if (playerOpen) osdShow();
@@ -525,7 +535,14 @@ D.addEventListener('keydown', function (e) {
     if (k === 38 || k === 40) a.blur(); else return;
   }
   var dir = { 37: 'l', 38: 'u', 39: 'r', 40: 'd' }[k];
-  if (dir) { navigate(dir); e.preventDefault(); return; }
+  if (dir) {
+    e.preventDefault();
+    var now = Date.now();
+    if (e.repeat && now - lastNav < 85) return;
+    lastNav = now;
+    navigate(dir);
+    return;
+  }
   if (k === 13) {
     e.preventDefault();
     if (e.repeat || okDown) { if (!okLong) { okLong = true; openOptions(F.cur); } return; }
@@ -612,13 +629,23 @@ function bigCard(opt) {
     (opt.badge ? '<span class="badge">' + opt.badge + '</span>' : '') +
     '<span class="cap">' + esc(opt.title) + (opt.sub ? '<small>' + esc(opt.sub) + '</small>' : '') + '</span></button>';
 }
+function riseIn(root) {
+  var groups = $$('.hs', root);
+  if (!groups.length) groups = [root];
+  var all = [];
+  groups.forEach(function (g, gi) {
+    $$('.card', g).slice(0, 9).forEach(function (c, i) { c.style.webkitAnimationDelay = c.style.animationDelay = (gi * 70 + i * 45) + 'ms'; c.classList.add('rise'); all.push(c); });
+  });
+  setTimeout(function () { all.forEach(function (c) { c.classList.remove('rise'); c.style.webkitAnimationDelay = c.style.animationDelay = ''; }); }, 1400);
+}
 function rowHtml(i, title, cards, sub, names) {
   if (!cards) return '';
   return '<div class="row" data-i="' + i + '"><h3>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</h3>' +
     '<div class="vp"' + (names ? ' style="height:150px"' : '') + '><div class="hs">' + cards + '</div>' + (names ? '<span class="appname"></span>' : '') + '</div></div>';
 }
-function afterRows(root) {
+function afterRows(root, rise) {
   bindCards(root);
+  if (rise && S.anim && !S.lite) riseIn(root);
   loadIcons(root);
   loadThumbs(root);
   // nombre de la app bajo la tarjeta seleccionada, como en las TV
@@ -689,7 +716,7 @@ function buildHero() {
   heroSlides.push({ kick: 'Navegador', title: 'Internet en grande', text: 'Navega a pantalla completa y muévete por las páginas con el mando.', bg: 'linear-gradient(120deg, #0c3a6b 0%, #1d4ed8 50%, #0c0e14 100%)', art: ic('browser'), cta: 'Abrir el navegador', run: function () { go('browser'); } });
   var html = '', dots = '';
   heroSlides.forEach(function (s, i) {
-    html += '<div class="slide' + (i === 0 ? ' on' : '') + '" style="background:' + s.bg + '"' + (s.thumb ? ' data-thumb="' + esc(s.thumb) + '"' : '') + '>' +
+    html += '<div class="slide' + (i === 0 ? ' on' : '') + (s.thumb ? ' photo' : '') + '" style="background:' + s.bg + '"' + (s.thumb ? ' data-thumb="' + esc(s.thumb) + '"' : '') + '>' +
       (s.art ? '<div class="art"><span class="orb"></span><span class="orb2"></span>' + s.art + '</div>' : '') + '<div class="shade"></div>' +
       '<div class="txt"><div class="kick">' + esc(s.kick) + '</div><h2>' + esc(s.title) + '</h2><p>' + esc(s.text) + '</p></div></div>';
     dots += '<span' + (i === 0 ? ' class="on"' : '') + '></span>';
@@ -723,6 +750,7 @@ function renderRows(keep) {
   function add(title, cards, sub, names) { if (cards) html += rowHtml(i++, title, cards, sub, names); }
   if (homeTab === 'para') {
     add('Entradas de la TV', INPUTS.map(function (k) { return appCard('sys:' + k); }).join(''), 'TV por cable, HDMI y AV', true);
+    add('Ver y escuchar', appCard('sys:youtube') + appCard('sys:media') + appCard('sys:browser'), '', true);
     add('Recientes', recentCards());
     add('Tus aplicaciones', S.dock.map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
     add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
@@ -743,7 +771,7 @@ function renderRows(keep) {
   }
   if (!html) html = '<div class="empty">' + (MEDIA === null && homeTab === 'media' ? 'Buscando fotos y vídeos…' : 'Aquí aparecerá contenido cuando uses la TV.') + '</div>';
   box.innerHTML = html;
-  afterRows(box);
+  afterRows(box, !keep);
   if (keepKey) { var c = $('[data-key="' + keepKey + '"]', box); if (c) setFocus(c); }
 }
 function recentCards() {
@@ -933,6 +961,7 @@ PAGES.apps = {
     g.innerHTML = l.map(function (a) { var k = 'and:' + a.pkg + '/' + a.cls; return appCard(k, '<span class="gname">' + esc(a.label) + '</span>'); }).join('') || '<div class="empty">No se encontraron aplicaciones.</div>';
     bindCards(g);
     loadIcons(g);
+    if (S.anim && !S.lite) riseIn(g);
   },
   first: function () { return $('.grid .card', this.el); },
   onShow: function () { this.render(); }
@@ -1018,7 +1047,7 @@ PAGES.store = {
       });
     }
     box.innerHTML = html;
-    afterRows(box);
+    afterRows(box, !keep);
     $$('[data-a]', box).forEach(function (b) {
       var a = b.getAttribute('data-a');
       if (a === 'refresh') b.onclick = function () { storeState = { state: 'loading', pct: 0 }; call('storeRefresh', S.repos); PAGES.store.render(true); };
@@ -1123,7 +1152,7 @@ PAGES.media = {
       }).join('') + '</div>' : '<div class="empty">No se encontraron archivos. Conecta un USB y pulsa «Buscar de nuevo».</div>';
     }
     box.innerHTML = html;
-    afterRows(box);
+    afterRows(box, true);
     var up = $('[data-a="up"]', box);
     if (up) up.onclick = function () { mediaFilesBack(); };
   },
@@ -1277,7 +1306,7 @@ PAGES.browser = {
       };
     });
     var pg = $('.brpage', el);
-    pg._onf = function () { if (native && BR.url) call('browserFocus'); };
+    pg._onf = function () { if (isTvSite(BR.url)) { brImm(true); syncBrowser(); } if (native && BR.url) call('browserFocus'); };
     pg.onclick = pg._onf;
     brStart();
   },
@@ -1294,10 +1323,11 @@ function brNormalize(s) {
   return 'https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(s);
 }
 function brOpen(raw) {
-  var u = brNormalize(raw), el = PAGES.browser.el;
+  var u = ytTv(brNormalize(raw)), el = PAGES.browser.el;
   if (!u) return;
   if (page !== PAGES.browser) { go('browser', { url: u }); return; }
   BR.url = u; BR.title = '';
+  brImm(isTvSite(u));
   $('[data-a="url"]', el).value = u;
   $('.brstart', el).hidden = true;
   var pg = $('.brpage', el);
@@ -1309,9 +1339,14 @@ function brOpen(raw) {
   syncBrowser();
   setFocus(pg);
 }
+function brImm(on) {
+  BR.imm = !!on;
+  if (PAGES.browser.el) PAGES.browser.el.classList.toggle('imm', BR.imm);
+}
 function brStart() {
   var el = PAGES.browser.el;
   BR.url = '';
+  brImm(false);
   call('browserHide');
   $('.brpage', el).hidden = true;
   var st = $('.brstart', el);
@@ -1348,6 +1383,7 @@ function syncBrowser() {
   var show = page === PAGES.browser && BR.url && F.zone === 'page' && !popEl && !modalEl && !playerOpen;
   if (!show) { call('browserHide'); return; }
   // área de la página: a la derecha de la barra lateral y bajo la barra de direcciones
+  if (BR.imm) { call('browserShow', 0, 0, Math.round(1280 * Z), Math.round(720 * Z)); return; }
   var k = S.scale || 1;
   call('browserShow', Math.round(84 * Z), Math.round(72 * k * Z), Math.round((1280 - 84) * Z), Math.round((720 - 72 * k) * Z));
 }
@@ -1426,6 +1462,8 @@ function seRender(keepA) {
     html += srow('Bloquear anuncios y rastreadores', 'Las páginas cargan mucho más rápido y gastan menos memoria.', tgl('br:adblock', S.br.adblock)) +
       srow('Pedir la versión móvil de las webs', 'Más ligera y fluida en esta TV. Desactívala si una web se ve incompleta.', tgl('br:mobile', S.br.mobile)) +
       srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
+      srow('Quitar animaciones de las webs', 'Las páginas se mueven más fluidas en esta TV.', tgl('br:calm', S.br.calm !== false)) +
+      srow('YouTube en modo TV', 'YouTube se abre en su versión para televisores, a pantalla completa y manejable con el mando. Menú: volver a SmartLife.', ic('check')) +
       srow('Tamaño del texto', 'Para leer cómodo desde el sofá.', '<span class="seg">' + tz + '</span>') +
       srow('Borrar historial', S.history.length + ' páginas visitadas.', bt('clearhist', 'Borrar', 'trash'));
   } else if (secCur === 'net') {
@@ -1561,7 +1599,7 @@ function applyScale() {
 function buildShell() {
   var os = $('#os'), rail = '<span class="ri logo">' + ic('logo') + '</span>';
   RAIL.forEach(function (r) { rail += '<button class="f ri" data-p="' + r[0] + '">' + ic(r[2]) + '<span class="lb">' + r[1] + '</span></button>'; });
-  os.innerHTML = '<div id="pages"></div>' +
+  os.innerHTML = '<div id="ambient"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div><div id="pages"></div>' +
     '<div id="rail"><div class="rline"></div><div class="rbg fx"></div><div class="rlist">' + rail + '<span class="sp"></span>' +
     '<button class="f ri" data-a="power">' + ic('power') + '<span class="lb">Energía</span></button></div></div>' +
     '<div id="status"><span id="net"></span><b id="clock"></b></div>' +
@@ -1640,15 +1678,15 @@ var OS = W.OS = {
       var el = PAGES.browser.el;
       if (!el) return;
       $('#p-browser .brbar').parentNode.classList.toggle('brl', !!d.loading);
-      if (d.url) { BR.url = d.url; if (!isTyping()) $('[data-a="url"]', el).value = d.url; }
+      if (d.url) { BR.url = d.url; if (!isTyping()) $('[data-a="url"]', el).value = d.url; if (isTvSite(d.url) !== !!BR.imm && F.cur === $('.brpage', el)) { brImm(isTvSite(d.url)); syncBrowser(); } }
       if (d.title) BR.title = d.title;
       if (!d.loading && d.url) addHistory(d.url, d.title || domain(d.url));
-      $('.brpage', el).innerHTML = ic('browser') + '<b>' + esc(BR.title || domain(BR.url)) + '</b><span>OK para usar la página · Atrás: página anterior · Menú: volver a esta barra</span>';
+      $('.brpage', el).innerHTML = ic('browser') + '<b>' + esc(BR.title || domain(BR.url)) + '</b><span>' + (isTvSite(BR.url) ? 'YouTube para TV · Menú: volver a esta barra' : 'OK para usar la página · Atrás: página anterior · Menú: volver a esta barra') + '</span>';
       brStar();
     } else if (name === 'brssl') {
       toast('Esta web tiene un certificado de seguridad no válido y no se abrió para protegerte.', 'shield');
     } else if (name === 'brfocus') {
-      if (page === PAGES.browser) setFocus($('[data-a="url"]', PAGES.browser.el));
+      if (page === PAGES.browser) { brImm(false); syncBrowser(); setFocus($('[data-a="url"]', PAGES.browser.el)); }
     }
   }
 };
