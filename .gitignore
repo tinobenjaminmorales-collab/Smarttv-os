@@ -12,3 +12,4 @@ captures/
 *.aab
 *.keystore
 !app/smartlife.jks
+app/src/main/assets/bundled/

@@ -48,7 +48,10 @@ final class Store {
     static final java.util.Set<String> FEATURED = new java.util.HashSet<String>(java.util.Arrays.asList(
             "org.schabi.newpipe", "org.videolan.vlc", "org.jellyfin.androidtv", "org.jellyfin.mobile",
             "is.xyz.mpv", "com.github.libretube", "org.polymorphicshade.newpipe", "de.danoeh.antennapod",
-            "org.xbmc.kodi", "com.newpipe.legacy", "free.rm.skytube.oss", "free.rm.skytube.extra"));
+            "org.xbmc.kodi", "com.newpipe.legacy", "free.rm.skytube.oss", "free.rm.skytube.extra",
+            // navegadores: Firefox (versiones de F-Droid) y otros ligeros
+            "org.mozilla.fennec_fdroid", "us.spotco.fennec_dos", "org.mozilla.focus", "org.mozilla.klar",
+            "acr.browser.lightning", "acr.browser.barebones", "de.baumann.browser", "com.duckduckgo.mobile.android", "org.bromite.bromite"));
 
     private Store() { }
 

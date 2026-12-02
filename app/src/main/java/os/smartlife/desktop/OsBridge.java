@@ -515,6 +515,58 @@ public class OsBridge {
         }
     }
 
+    /** Borra un archivo o una carpeta vacía. Devuelve "ok", "notempty" o "error". */
+    @JavascriptInterface
+    public String deleteFile(String path) {
+        try {
+            File f = new File(path);
+            if (f.isDirectory()) {
+                String[] l = f.list();
+                if (l != null && l.length > 0) return "notempty";
+            }
+            return f.delete() ? "ok" : "error";
+        } catch (Exception e) {
+            return "error";
+        }
+    }
+
+    /* ======================== apps incluidas en SmartLife ======================== */
+
+    /** ¿Viene este instalador dentro de SmartLife (assets/bundled)? */
+    @JavascriptInterface
+    public String hasBundled(String name) {
+        try {
+            String[] l = act.getAssets().list("bundled");
+            if (l != null) for (String n : l) if (n.equals(name)) return "yes";
+        } catch (Exception ignored) { }
+        return "no";
+    }
+
+    /** Copia el instalador incluido a Descargas/SmartLife y abre el instalador de Android. */
+    @JavascriptInterface
+    public void installBundled(final String name) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SmartLife");
+                    if (!dir.exists()) dir.mkdirs();
+                    File out = new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                    InputStream in = act.getAssets().open("bundled/" + name);
+                    FileOutputStream fo = new FileOutputStream(out);
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+                    fo.close();
+                    in.close();
+                    installApk(out.getAbsolutePath());
+                } catch (Exception e) {
+                    act.sendEvent("dl", "{\"id\":\"bundled\",\"state\":\"error\",\"msg\":\"No se pudo preparar la instalación.\"}");
+                }
+            }
+        }).start();
+    }
+
     /* ======================== red, sonido y sistema ======================== */
 
     @JavascriptInterface

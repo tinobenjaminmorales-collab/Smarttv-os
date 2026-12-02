@@ -1,5 +1,5 @@
-# Compila el APK de SmartLife OS en los servidores de GitHub
-# y lo publica en «Releases» para descargarlo y copiarlo a un pendrive.
+# Compila SkyTube TV y SmartLife OS (con SkyTube TV incluido dentro)
+# y publica los dos APK en «Releases».
 name: Compilar APK
 
 on:
@@ -21,20 +21,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 1. SkyTube TV (usa su propio Gradle)
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar SkyTube TV
+        working-directory: skytube-tv
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleOssRelease
+          cp "$(ls app/build/outputs/apk/oss/release/*.apk | head -1)" ../SkyTubeTV.apk
+
+      - name: Incluir SkyTube TV dentro de SmartLife
+        run: |
+          mkdir -p app/src/main/assets/bundled
+          cp SkyTubeTV.apk app/src/main/assets/bundled/skytube-tv.apk
+
+      # 2. SmartLife OS
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-
-      - name: Compilar
+      - name: Compilar SmartLife OS
         run: gradle --no-daemon assembleRelease
 
       - name: Preparar el APK
         run: cp app/build/outputs/apk/release/app-release.apk SmartLifeOS.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SmartLifeOS-apk
-          path: SmartLifeOS.apk
 
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
@@ -44,10 +53,10 @@ jobs:
           make_latest: true
           body: |
             ## Cómo instalarlo en la TV
-            1. Descarga **SmartLifeOS.apk** (abajo, en «Assets»).
+            1. Descarga **SmartLifeOS.apk** (abajo, en «Assets»). Ya incluye SkyTube TV: se instala desde la Tienda.
             2. Cópialo a un pendrive y conéctalo a la TV.
             3. Abre el pendrive con el gestor de archivos de la TV y elige SmartLifeOS.apk → Instalar.
             4. Pulsa el botón Inicio del mando y elige SmartLife OS → Siempre.
-
-            Guía completa con soluciones a problemas: INSTALAR.md en el repositorio.
-          files: SmartLifeOS.apk
+          files: |
+            SmartLifeOS.apk
+            SkyTubeTV.apk

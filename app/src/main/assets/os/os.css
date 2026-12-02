@@ -337,3 +337,21 @@ svg.i .dim { opacity: .3; }
 #ambient .a3 { display: none; }
 .still #ambient { display: none; }
 .c-store .ph-ic b { font-size: 34px; }
+
+/* v5: logos elaborados (degradado, brillo, anillos y emblema) y ratón */
+.c-app.logo:before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 55%; border-radius: 14px 14px 0 0; pointer-events: none;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 100%); }
+.c-app.logo .lg-ring { position: absolute; right: -26px; top: -30px; width: 92px; height: 92px; border-radius: 50%; border: 10px solid rgba(255,255,255,.10); pointer-events: none; }
+.c-app.logo .lg-ring.r2 { right: auto; top: auto; left: -34px; bottom: -40px; width: 84px; height: 84px; border-width: 8px; border-color: rgba(0,0,0,.12); }
+.c-app.logo .lg-em { position: relative; display: flex; align-items: center; justify-content: center; }
+.c-app.logo .lg-em svg.i { width: 46px; height: 46px; stroke-width: 1.5; color: #fff; }
+.c-app.logo .lg-nm { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: rgba(255,255,255,.92); text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.em { display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background: #fff; font-size: 30px; font-weight: 900; line-height: 1;
+  box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 -3px 0 rgba(0,0,0,.12); }
+.c-app.logo .lg-nm ~ .mv, .c-app.logo .lg-em { margin-bottom: 14px; }
+.ph-ic.logo { position: relative; overflow: hidden; }
+.ph-ic.logo:before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 50%; background-image: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0)); }
+.ph-ic.logo .em { width: 40px; height: 40px; font-size: 24px; }
+.ph-ic.logo svg.i { color: #fff; position: relative; }
+.f { cursor: pointer; }
+.fx-places { margin-top: 4px; }
