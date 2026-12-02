@@ -377,7 +377,8 @@ var SYS = {
   hdmi2: { n: 'HDMI 2', i: 'hdmi', c: '#312e81', run: function () { openSource('hdmi2'); } },
   hdmi3: { n: 'HDMI 3', i: 'hdmi', c: '#4c1d95', run: function () { openSource('hdmi3'); } },
   av: { n: 'AV', i: 'av', c: '#7c2d12', run: function () { openSource('av'); } },
-  youtube: { n: 'YouTube', i: 'play', c: '#dc2626', run: function () { go('browser', { url: YT_TV }); } }
+  youtube: { n: 'YouTube', i: 'play', c: '#dc2626', run: function () { go('browser', { url: YT_TV }); } },
+  elis: { n: 'ElisWorld', i: 'tv', c: '#0891b2', run: function () { addRecent({ k: 'sys:elis', t: 'ElisWorld' }); go('browser', { url: 'https://elisworld.tv' }); } }
 };
 var YT_TV = 'https://www.youtube.com/tv';
 var STREAM = [
@@ -675,7 +676,7 @@ D.addEventListener('contextmenu', function (e) { var f = closest(e.target, 'f');
    Páginas
    ========================================================= */
 var PAGES = {}, homeDirty = false;
-var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['movies', 'Películas', 'video'], ['tv', 'TV', 'tv'], ['apps', 'Apps', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
+var RAIL = [['search', 'Buscar', 'search'], ['home', 'Inicio', 'home'], ['elis', 'ElisWorld', 'tv'], ['tv', 'TV', 'tv'], ['apps', 'Apps', 'apps'], ['store', 'Tienda', 'store'], ['files', 'Archivos', 'folder'],
   ['browser', 'Web', 'browser'], ['media', 'Galería', 'media'], ['settings', 'Ajustes', 'settings']];
 function go(id, opt) {
   var p = PAGES[id];
@@ -818,8 +819,8 @@ function buildHero() {
   var qs = [
     ['TV / Cable', 'tv', '#0e7490', function () { openSource('tv'); }],
     ['YouTube', 'play', '#dc2626', function () { var k = skyKey(); if (k) launch(k); else openStream(streamById('youtube')); }],
-    ['Navegador', 'browser', '#2563eb', function () { SYS.browser.run(); }],
-    ['Tienda', 'store', '#7c3aed', function () { go('store'); }]
+    ['ElisWorld', 'tv', '#0891b2', function () { SYS.elis.run(); }],
+    ['Navegador', 'browser', '#2563eb', function () { SYS.browser.run(); }]
   ];
   heroSlides = [];
   var box = $('.hero', el);
@@ -886,11 +887,7 @@ function renderRows(keep) {
   if (homeTab === 'para') {
     add('Entradas de la TV', INPUT_ROW.map(function (k) { return appCard('sys:' + k); }).join(''), 'Fuentes, TV por cable, HDMI y AV', true);
     var sky = AAPPS.filter(function (a) { return a.pkg.indexOf('free.rm.skytube') === 0; }).map(function (a) { return appCard('and:' + a.pkg + '/' + a.cls); }).join('');
-    add('Ver y escuchar', sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
-    var mvc = MV.comedy && MV.comedy !== 'loading' ? MV.comedy.slice(0, 14).map(posterCard).join('') : '';
-    add('Películas gratis: comedia', mvc, 'Clásicos libres y legales');
-    var mvr = MV.romance && MV.romance !== 'loading' ? MV.romance.slice(0, 14).map(posterCard).join('') : '';
-    add('Películas gratis: romance', mvr);
+    add('Ver y escuchar', appCard('sys:elis') + sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
     add('Recientes', recentCards());
     add('Tus aplicaciones', S.dock.map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
     add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
@@ -2013,6 +2010,7 @@ function buildShell() {
   $$('.ri[data-p]').forEach(function (b) { b.onclick = function () {
     var p = b.getAttribute('data-p');
     if (p === 'tv') openSource('tv');
+    else if (p === 'elis') SYS.elis.run();
     else if (p === 'browser' && useFirefox()) openFirefox('');
     else go(p);
   }; });
@@ -2030,7 +2028,6 @@ function boot() {
   setInterval(updateNet, 30000);
   W.addEventListener('resize', applyScale);
   setTimeout(function () { call('findMedia'); }, 4000);
-  setTimeout(function () { loadMovies('comedy', function () { loadMovies('romance', function () { if (page === PAGES.home && !popEl && !modalEl) renderRows(true); }); }); }, 7000);
   // Firefox viene dentro de SmartLife: se instala solo la primera vez (hasta 2 intentos si se cancela)
   setTimeout(function () {
     if (hasFirefox() || (S.ffTries || 0) >= 2 || call('hasBundled', 'firefox-68.apk') !== 'yes') return;
