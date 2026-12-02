@@ -1,0 +1,412 @@
+package os.smartlife.desktop;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+
+/**
+ * SmartLife OS · TV.
+ *
+ * Una sola actividad que hace de launcher (pantalla de inicio) de la TV.
+ * Toda la interfaz (inicio, apps, tienda, multimedia, ajustes…) vive en un
+ * único WebView ligero que carga assets/os/index.html.
+ *
+ * El navegador usa un segundo WebView, sin acceso al puente de Android,
+ * colocado encima del área de la página. Se crea solo cuando se usa.
+ */
+public class MainActivity extends Activity {
+
+    WebView web;
+    WebView browser;
+    FrameLayout root;
+    private OsBridge bridge;
+    private String pageNavJs;
+    private boolean okLongSent;
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            String a = i.getAction();
+            if (a == null) return;
+            if (a.startsWith("android.intent.action.MEDIA_")) {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("state", Intent.ACTION_MEDIA_MOUNTED.equals(a) ? "mounted" : "removed");
+                    o.put("path", i.getData() != null ? i.getData().getPath() : "");
+                } catch (JSONException ignored) { }
+                sendEvent("usb", o.toString());
+            } else if (ConnectivityManager.CONNECTIVITY_ACTION.equals(a)) {
+                sendEvent("net", "");
+            } else if (a.startsWith("android.intent.action.PACKAGE_")) {
+                sendEvent("apps", "");
+            }
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(11, 11, 12));
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setUseWideViewPort(false);
+        s.setLoadWithOverviewMode(false);
+        s.setTextZoom(100);
+        s.setDefaultTextEncodingName("utf-8");
+        web.setBackgroundColor(Color.rgb(11, 11, 12));
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                // El escritorio nunca navega fuera de sus propios archivos.
+                return !url.startsWith("file:///android_asset/");
+            }
+        });
+        bridge = new OsBridge(this);
+        web.addJavascriptInterface(bridge, "Android");
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        web.loadUrl("file:///android_asset/os/index.html");
+        web.requestFocus();
+
+        IntentFilter media = new IntentFilter();
+        media.addAction(Intent.ACTION_MEDIA_MOUNTED);
+        media.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
+        media.addAction(Intent.ACTION_MEDIA_REMOVED);
+        media.addAction(Intent.ACTION_MEDIA_BAD_REMOVAL);
+        media.addDataScheme("file");
+        registerReceiver(receiver, media);
+        registerReceiver(receiver, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        IntentFilter pk = new IntentFilter();
+        pk.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pk.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pk.addDataScheme("package");
+        registerReceiver(receiver, pk);
+    }
+
+    /* ---------------- teclas del mando ---------------- */
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean up = e.getAction() == KeyEvent.ACTION_UP;
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
+        boolean inBrowser = browser != null && browser.getVisibility() == View.VISIBLE && browser.hasFocus();
+
+        if (k == KeyEvent.KEYCODE_BACK) {
+            if (up) {
+                if (inBrowser) {
+                    if (browser.canGoBack()) browser.goBack();
+                    else { web.requestFocus(); sendEvent("brfocus", "out"); }
+                } else {
+                    js("OS.back()");
+                }
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_MENU) {
+            if (up) {
+                if (inBrowser) { web.requestFocus(); sendEvent("brfocus", "menu"); } // Menú: volver a la barra de direcciones
+                else js("OS.menuKey()");
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (inBrowser) {
+                if (down) browserOk();
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_DPAD_CENTER) {
+                // OK corto = seleccionar (al soltar). OK mantenido = menú de opciones.
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) okLongSent = false;
+                else if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() >= 6 && !okLongSent) {
+                    okLongSent = true;
+                    js("OS.longOk()");
+                } else if (up) {
+                    if (!okLongSent) js("OS.ok()");
+                    okLongSent = false;
+                }
+                return true;
+            }
+            return super.dispatchKeyEvent(e); // ENTER de un teclado: lo gestiona os.js
+        }
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+            if (up) js("OS.mediaKey('toggle')");
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+            if (up) js("OS.mediaKey('next')");
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_MEDIA_REWIND) {
+            if (up) js("OS.mediaKey('prev')");
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private void browserOk() {
+        browser.evaluateJavascript("window.__slok?window.__slok():'none'", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String v) {
+                if (v != null && v.contains("input")) {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(browser, InputMethodManager.SHOW_IMPLICIT);
+                }
+            }
+        });
+    }
+
+    /* ---------------- comunicación con os.js ---------------- */
+
+    void js(final String code) {
+        if (web == null) return;
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) web.evaluateJavascript("try{" + code + "}catch(e){}", null);
+            }
+        });
+    }
+
+    void sendEvent(String name, String data) {
+        js("OS.onEvent(" + JSONObject.quote(name) + "," + JSONObject.quote(data == null ? "" : data) + ")");
+    }
+
+    /* ---------------- navegador en ventana ---------------- */
+
+    private String pageNav() {
+        if (pageNavJs != null) return pageNavJs;
+        try {
+            InputStream in = getAssets().open("os/pagenav.js");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            pageNavJs = bo.toString("UTF-8");
+        } catch (Exception e) {
+            pageNavJs = "";
+        }
+        return pageNavJs;
+    }
+
+    private void ensureBrowser() {
+        if (browser != null) return;
+        browser = new WebView(this);
+        WebSettings s = browser.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportZoom(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        browser.setBackgroundColor(Color.WHITE);
+        browser.setVisibility(View.GONE);
+        browser.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedTitle(WebView v, String title) { reportBrowser(false); }
+        });
+        browser.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                if (url.startsWith("http://") || url.startsWith("https://")) return false;
+                return true; // enlaces raros (intent:, market:, file:) no se abren aquí
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap icon) { reportBrowser(true); }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                String nav = pageNav();
+                if (nav.length() > 0) v.evaluateJavascript(nav, null);
+                reportBrowser(false);
+            }
+        });
+        root.addView(browser, new FrameLayout.LayoutParams(10, 10));
+    }
+
+    private void reportBrowser(boolean loading) {
+        if (browser == null) return;
+        JSONObject o = new JSONObject();
+        try {
+            o.put("url", browser.getUrl());
+            o.put("title", browser.getTitle());
+            o.put("loading", loading);
+        } catch (JSONException ignored) { }
+        sendEvent("br", o.toString());
+    }
+
+    void browserShow(final int x, final int y, final int w, final int h) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (browser == null || browser.getUrl() == null) return;
+                float d = getResources().getDisplayMetrics().density;
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.max(1, Math.round(w * d)), Math.max(1, Math.round(h * d)));
+                lp.leftMargin = Math.round(x * d);
+                lp.topMargin = Math.round(y * d);
+                browser.setLayoutParams(lp);
+                if (browser.getVisibility() != View.VISIBLE) {
+                    browser.setVisibility(View.VISIBLE);
+                    browser.onResume();
+                }
+            }
+        });
+    }
+
+    void browserHide() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (browser == null || browser.getVisibility() != View.VISIBLE) return;
+                boolean had = browser.hasFocus();
+                browser.setVisibility(View.GONE);
+                browser.onPause();
+                if (had) web.requestFocus();
+            }
+        });
+    }
+
+    void browserGo(final String url) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                ensureBrowser();
+                browser.loadUrl(url);
+            }
+        });
+    }
+
+    void browserCmd(final String cmd) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (browser == null) return;
+                if ("back".equals(cmd) && browser.canGoBack()) browser.goBack();
+                else if ("fwd".equals(cmd) && browser.canGoForward()) browser.goForward();
+                else if ("reload".equals(cmd)) browser.reload();
+            }
+        });
+    }
+
+    void browserFocus() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (browser != null && browser.getVisibility() == View.VISIBLE) browser.requestFocus();
+            }
+        });
+    }
+
+    void browserClose() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (browser == null) return;
+                root.removeView(browser);
+                browser.stopLoading();
+                browser.destroy();
+                browser = null;
+                web.requestFocus();
+            }
+        });
+    }
+
+    void showKeyboard() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                web.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+    }
+
+    /* ---------------- ciclo de vida ---------------- */
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Botón Inicio del mando estando ya en SmartLife: mostrar el escritorio.
+        if (Intent.ACTION_MAIN.equals(intent.getAction())) js("OS.home()");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        js("OS.onResume()");
+    }
+
+    @Override
+    protected void onPause() {
+        if (web != null) web.onPause();
+        if (browser != null) browser.onPause();
+        super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN) js("OS.lowMemory()");
+        if (level >= TRIM_MEMORY_BACKGROUND && browser != null && browser.getVisibility() != View.VISIBLE) {
+            // En segundo plano y con poca memoria: soltamos la página web oculta.
+            browser.freeMemory();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(receiver); } catch (Exception ignored) { }
+        if (browser != null) { browser.destroy(); browser = null; }
+        if (web != null) { web.destroy(); web = null; }
+        super.onDestroy();
+    }
+}

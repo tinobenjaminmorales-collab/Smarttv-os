@@ -1,0 +1,644 @@
+package os.smartlife.desktop;
+
+import android.app.ActivityManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
+import android.media.ThumbnailUtils;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.net.Uri;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Environment;
+import android.os.StatFs;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Puente entre la interfaz (os.js) y Android. Devuelve texto JSON sencillo.
+ * Las tareas lentas (catálogo, descargas, búsqueda de archivos, miniaturas)
+ * corren en segundo plano y avisan con eventos (MainActivity.sendEvent).
+ * Solo el WebView de la interfaz recibe este puente: las webs del navegador no.
+ */
+public class OsBridge {
+
+    private final MainActivity act;
+    private final PackageManager pm;
+    /** Un único hilo para miniaturas: no satura una TV con poca CPU. */
+    private final ExecutorService thumbs = Executors.newSingleThreadExecutor();
+    private final Map<String, Boolean> cancelled = new ConcurrentHashMap<String, Boolean>();
+
+    OsBridge(MainActivity a) {
+        act = a;
+        pm = a.getPackageManager();
+        Net.init(a);
+    }
+
+    /* ======================== aplicaciones ======================== */
+
+    @JavascriptInterface
+    public String getApps() {
+        JSONArray out = new JSONArray();
+        Set<String> seen = new HashSet<String>();
+        String[] cats = { Intent.CATEGORY_LAUNCHER, "android.intent.category.LEANBACK_LAUNCHER" };
+        for (String c : cats) {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(c);
+            List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
+            for (ResolveInfo r : list) {
+                ActivityInfo ai = r.activityInfo;
+                if (ai == null || ai.packageName.equals(act.getPackageName())) continue;
+                if (!seen.add(ai.packageName)) continue;
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("pkg", ai.packageName);
+                    o.put("cls", ai.name);
+                    o.put("label", String.valueOf(r.loadLabel(pm)));
+                    try { o.put("inst", pm.getPackageInfo(ai.packageName, 0).firstInstallTime); } catch (Exception ignored) { }
+                    out.put(o);
+                } catch (JSONException ignored) { }
+            }
+        }
+        return out.toString();
+    }
+
+    /** Icono de la app y un color de fondo sacado del propio icono (para las tarjetas). */
+    @JavascriptInterface
+    public String getAppIcon(String pkg, String cls) {
+        try {
+            Drawable d = pm.getActivityIcon(new ComponentName(pkg, cls));
+            int size = 72;
+            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, size, size);
+            d.draw(c);
+            String color = tileColor(b);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, bo);
+            b.recycle();
+            JSONObject o = new JSONObject();
+            o.put("i", "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+            o.put("c", color);
+            return o.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String tileColor(Bitmap b) {
+        long r = 0, g = 0, bl = 0, n = 0;
+        for (int y = 0; y < b.getHeight(); y += 3) {
+            for (int x = 0; x < b.getWidth(); x += 3) {
+                int p = b.getPixel(x, y);
+                if (Color.alpha(p) < 160) continue;
+                r += Color.red(p); g += Color.green(p); bl += Color.blue(p); n++;
+            }
+        }
+        if (n == 0) return "#2a2f40";
+        float[] hsv = new float[3];
+        Color.RGBToHSV((int) (r / n), (int) (g / n), (int) (bl / n), hsv);
+        hsv[1] = Math.min(hsv[1], 0.75f);
+        hsv[2] = Math.max(0.24f, Math.min(hsv[2] * 0.62f, 0.5f)); // oscuro: el icono y el texto blanco se leen bien
+        return String.format(Locale.US, "#%06x", Color.HSVToColor(hsv) & 0xffffff);
+    }
+
+    @JavascriptInterface
+    public String launchApp(String pkg, String cls) {
+        try {
+            Intent i;
+            if (cls != null && cls.length() > 0) {
+                i = new Intent(Intent.ACTION_MAIN);
+                i.setComponent(new ComponentName(pkg, cls));
+            } else {
+                i = pm.getLaunchIntentForPackage(pkg);
+                if (i == null) return "error";
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            act.startActivity(i);
+            return "ok";
+        } catch (Exception e) {
+            return "error";
+        }
+    }
+
+    @JavascriptInterface
+    public void uninstallApp(String pkg) {
+        try {
+            act.startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) { }
+    }
+
+    @JavascriptInterface
+    public void appDetails(String pkg) {
+        try {
+            act.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) { }
+    }
+
+    /** Versiones instaladas, para saber en la Tienda qué está instalado o tiene actualización. */
+    @JavascriptInterface
+    public String installedVersions() {
+        JSONObject o = new JSONObject();
+        try {
+            for (PackageInfo p : pm.getInstalledPackages(0)) o.put(p.packageName, p.versionCode);
+        } catch (Exception ignored) { }
+        return o.toString();
+    }
+
+    /* ======================== tienda y descargas ======================== */
+
+    @JavascriptInterface
+    public String storeData() { return Store.read(act); }
+
+    @JavascriptInterface
+    public void storeRefresh(String repo) { Store.refresh(act, repo); }
+
+    @JavascriptInterface
+    public void download(final String id, final String url, final String name) {
+        cancelled.remove(id);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SmartLife");
+                File out = new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                HttpURLConnection c = null;
+                try {
+                    if (!dir.exists() && !dir.mkdirs()) throw new Exception("No se pudo crear la carpeta de descargas.");
+                    c = Net.open(url);
+                    long total = c.getContentLength();
+                    InputStream in = c.getInputStream();
+                    FileOutputStream fo = new FileOutputStream(out);
+                    byte[] buf = new byte[16384];
+                    long read = 0, lastSent = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (cancelled.containsKey(id)) throw new Exception("Descarga cancelada.");
+                        fo.write(buf, 0, n);
+                        read += n;
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastSent > 400) {
+                            lastSent = now;
+                            int pct = total > 0 ? (int) (read * 100 / total) : 0;
+                            act.sendEvent("dl", "{\"id\":" + JSONObject.quote(id) + ",\"state\":\"progress\",\"pct\":" + pct + "}");
+                        }
+                    }
+                    fo.close();
+                    in.close();
+                    JSONObject o = new JSONObject();
+                    o.put("id", id);
+                    o.put("state", "done");
+                    o.put("pct", 100);
+                    o.put("path", out.getAbsolutePath());
+                    act.sendEvent("dl", o.toString());
+                    if (out.getName().toLowerCase(Locale.US).endsWith(".apk")) installApk(out.getAbsolutePath());
+                } catch (Exception e) {
+                    if (out.exists()) out.delete();
+                    JSONObject o = new JSONObject();
+                    try {
+                        o.put("id", id);
+                        o.put("state", "error");
+                        o.put("msg", cancelled.containsKey(id) ? "Descarga cancelada." : Net.explain(e));
+                    } catch (JSONException ignored) { }
+                    act.sendEvent("dl", o.toString());
+                } finally {
+                    if (c != null) c.disconnect();
+                    cancelled.remove(id);
+                }
+            }
+        }).start();
+    }
+
+    @JavascriptInterface
+    public void cancelDownload(String id) { cancelled.put(id, Boolean.TRUE); }
+
+    @JavascriptInterface
+    public void installApk(String path) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.fromFile(new File(path)), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    /** Busca instaladores .apk en Descargas, la memoria y los USB (en segundo plano). */
+    @JavascriptInterface
+    public void findApks() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                List<File> found = new ArrayList<File>();
+                int[] budget = { 3000 };
+                for (File root : scanRoots()) walk(root, 0, 3, budget, found, APK);
+                JSONArray arr = new JSONArray();
+                for (File f : found) {
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("path", f.getAbsolutePath());
+                        o.put("size", f.length());
+                        PackageInfo info = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+                        if (info != null) {
+                            info.applicationInfo.sourceDir = f.getAbsolutePath();
+                            info.applicationInfo.publicSourceDir = f.getAbsolutePath();
+                            o.put("label", String.valueOf(info.applicationInfo.loadLabel(pm)));
+                            o.put("pkg", info.packageName);
+                            o.put("ver", info.versionName);
+                        }
+                        arr.put(o);
+                    } catch (Exception ignored) { }
+                }
+                act.sendEvent("apks", arr.toString());
+            }
+        }).start();
+    }
+
+    /* ======================== multimedia ======================== */
+
+    private static final Set<String> APK = set("apk");
+    private static final Set<String> VIDEO = set("mp4", "mkv", "avi", "mov", "webm", "3gp", "m4v", "ts", "flv", "wmv", "mpg", "mpeg");
+    private static final Set<String> IMAGE = set("jpg", "jpeg", "png", "gif", "bmp", "webp");
+    private static final Set<String> AUDIO = set("mp3", "wav", "ogg", "m4a", "aac", "flac", "wma", "opus");
+    private static final Set<String> MEDIA = new HashSet<String>();
+    static { MEDIA.addAll(VIDEO); MEDIA.addAll(IMAGE); MEDIA.addAll(AUDIO); }
+
+    private static Set<String> set(String... s) { Set<String> r = new HashSet<String>(); Collections.addAll(r, s); return r; }
+
+    private static String extOf(String n) {
+        int i = n.lastIndexOf('.');
+        return i < 0 ? "" : n.substring(i + 1).toLowerCase(Locale.US);
+    }
+
+    private List<File> scanRoots() {
+        List<File> roots = new ArrayList<File>();
+        try {
+            JSONArray s = new JSONArray(getStorages());
+            for (int i = 0; i < s.length(); i++) roots.add(new File(s.getJSONObject(i).getString("path")));
+        } catch (Exception ignored) { }
+        return roots;
+    }
+
+    /** Recorre carpetas con un límite de profundidad y de archivos para no bloquear la TV. */
+    private void walk(File dir, int depth, int maxDepth, int[] budget, List<File> out, Set<String> exts) {
+        File[] l = dir.listFiles();
+        if (l == null) return;
+        for (File f : l) {
+            if (--budget[0] < 0) return;
+            String n = f.getName();
+            if (n.startsWith(".") || n.equals("Android") || n.equals("LOST.DIR")) continue;
+            if (f.isDirectory()) { if (depth < maxDepth) walk(f, depth + 1, maxDepth, budget, out, exts); }
+            else if (exts.contains(extOf(n)) && f.length() > 20 * 1024) out.add(f);
+        }
+    }
+
+    /** Las 150 fotos, vídeos y canciones más recientes de la memoria y los USB. */
+    @JavascriptInterface
+    public void findMedia() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                List<File> found = new ArrayList<File>();
+                int[] budget = { 6000 };
+                for (File root : scanRoots()) walk(root, 0, 4, budget, found, MEDIA);
+                Collections.sort(found, new Comparator<File>() {
+                    @Override
+                    public int compare(File a, File b) { return Long.valueOf(b.lastModified()).compareTo(a.lastModified()); }
+                });
+                JSONArray arr = new JSONArray();
+                for (int i = 0; i < found.size() && i < 150; i++) {
+                    File f = found.get(i);
+                    String e = extOf(f.getName());
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("p", f.getAbsolutePath());
+                        o.put("k", VIDEO.contains(e) ? "video" : IMAGE.contains(e) ? "image" : "audio");
+                        o.put("n", f.getName());
+                        o.put("s", f.length());
+                        o.put("m", f.lastModified());
+                        arr.put(o);
+                    } catch (JSONException ignored) { }
+                }
+                act.sendEvent("media", arr.toString());
+            }
+        }).start();
+    }
+
+    /** Miniatura pequeña (máx. 320 px) de una foto o un vídeo, en JPEG. */
+    @JavascriptInterface
+    public void thumb(final String path, final String kind) {
+        thumbs.execute(new Runnable() {
+            @Override
+            public void run() {
+                Bitmap b = null;
+                try {
+                    if ("video".equals(kind)) {
+                        b = ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND);
+                    } else if ("image".equals(kind)) {
+                        BitmapFactory.Options o = new BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        BitmapFactory.decodeFile(path, o);
+                        int s = 1;
+                        while (o.outWidth / (s * 2) >= 320) s *= 2;
+                        o = new BitmapFactory.Options();
+                        o.inSampleSize = s;
+                        o.inPreferredConfig = Bitmap.Config.RGB_565;
+                        b = BitmapFactory.decodeFile(path, o);
+                    }
+                    JSONObject r = new JSONObject();
+                    r.put("p", path);
+                    if (b != null) {
+                        if (b.getWidth() > 320) {
+                            Bitmap sc = Bitmap.createScaledBitmap(b, 320, Math.max(1, b.getHeight() * 320 / b.getWidth()), true);
+                            if (sc != b) { b.recycle(); b = sc; }
+                        }
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        b.compress(Bitmap.CompressFormat.JPEG, 72, bo);
+                        r.put("d", "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                    }
+                    act.sendEvent("thumb", r.toString());
+                } catch (Throwable t) {
+                    act.sendEvent("thumb", "{\"p\":" + JSONObject.quote(path) + "}");
+                } finally {
+                    if (b != null) b.recycle();
+                }
+            }
+        });
+    }
+
+    /* ======================== archivos ======================== */
+
+    @JavascriptInterface
+    public String listDir(String path) {
+        JSONObject res = new JSONObject();
+        try {
+            File f = new File(path);
+            File[] list = f.listFiles();
+            if (list == null) {
+                res.put("ok", false);
+                res.put("error", f.exists() ? "No hay permiso para abrir esta carpeta." : "Esta carpeta ya no existe. ¿Se desconectó el USB?");
+                return res.toString();
+            }
+            JSONArray arr = new JSONArray();
+            for (File x : list) {
+                String n = x.getName();
+                if (n.startsWith(".")) continue;
+                boolean dir = x.isDirectory();
+                JSONObject o = new JSONObject();
+                o.put("n", n);
+                o.put("d", dir);
+                o.put("s", dir ? 0 : x.length());
+                o.put("m", x.lastModified());
+                arr.put(o);
+            }
+            res.put("ok", true);
+            res.put("items", arr);
+        } catch (Exception e) {
+            try {
+                res.put("ok", false);
+                res.put("error", "No se pudo leer la carpeta.");
+            } catch (JSONException ignored) { }
+        }
+        return res.toString();
+    }
+
+    private static final String SKIP = "|emulated|self|sdcard|sdcard0|legacy|asec|obb|secure|shell|user|runtime|"
+            + "media_rw|knox-emulated|container|cd-rom|fuse|data|vendor|system|";
+
+    @JavascriptInterface
+    public String getStorages() {
+        JSONArray arr = new JSONArray();
+        Set<String> seen = new HashSet<String>();
+        addStorage(arr, seen, Environment.getExternalStorageDirectory(), "Almacenamiento interno", "internal");
+        for (String r : new String[] { "/storage", "/mnt" }) {
+            File[] kids = new File(r).listFiles();
+            if (kids == null) continue;
+            for (File k : kids) scan(arr, seen, k, 0);
+        }
+        return arr.toString();
+    }
+
+    /** Busca discos USB y tarjetas SD: cada fabricante de TV los monta en un sitio distinto. */
+    private void scan(JSONArray arr, Set<String> seen, File k, int depth) {
+        if (depth > 2 || !k.isDirectory()) return;
+        File[] kids = k.listFiles();
+        if (kids == null) return;
+        String n = k.getName().toLowerCase(Locale.US);
+        if (depth == 0 && SKIP.contains("|" + n + "|")) return;
+        if (!isMountPoint(k)) {
+            if (depth < 2) for (File c : kids) if (c.isDirectory()) scan(arr, seen, c, depth + 1);
+            return;
+        }
+        boolean sd = n.contains("sdcard1") || n.contains("extsd") || n.contains("external_sd") || n.contains("microsd");
+        addStorage(arr, seen, k, sd ? "Tarjeta SD" : "USB · " + k.getName(), sd ? "sd" : "usb");
+    }
+
+    /** Un punto de montaje tiene un sistema de archivos distinto al de su carpeta padre. */
+    private boolean isMountPoint(File k) {
+        try {
+            StatFs a = new StatFs(k.getPath());
+            StatFs b = new StatFs(k.getParent());
+            long ta = a.getBlockCountLong() * a.getBlockSizeLong();
+            long tb = b.getBlockCountLong() * b.getBlockSizeLong();
+            return ta > 0 && (ta != tb || a.getFreeBlocksLong() != b.getFreeBlocksLong());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void addStorage(JSONArray arr, Set<String> seen, File f, String name, String type) {
+        try {
+            if (f == null || !f.isDirectory()) return;
+            if (!seen.add(f.getCanonicalPath())) return;
+            StatFs s = new StatFs(f.getPath());
+            JSONObject o = new JSONObject();
+            o.put("name", name);
+            o.put("path", f.getAbsolutePath());
+            o.put("type", type);
+            o.put("total", s.getBlockCountLong() * s.getBlockSizeLong());
+            o.put("free", s.getAvailableBlocksLong() * s.getBlockSizeLong());
+            arr.put(o);
+        } catch (Exception ignored) { }
+    }
+
+    @JavascriptInterface
+    public String openFile(String path) {
+        try {
+            String ext = extOf(path);
+            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (mime == null && "apk".equals(ext)) mime = "application/vnd.android.package-archive";
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.fromFile(new File(path)), mime == null ? "*/*" : mime);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return "ok";
+        } catch (ActivityNotFoundException e) {
+            return "noapp";
+        } catch (Exception e) {
+            return "error";
+        }
+    }
+
+    /* ======================== red, sonido y sistema ======================== */
+
+    @JavascriptInterface
+    public String getNet() {
+        JSONObject o = new JSONObject();
+        try {
+            ConnectivityManager cm = (ConnectivityManager) act.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            if (ni == null || !ni.isConnected()) {
+                o.put("type", "none");
+            } else if (ni.getType() == ConnectivityManager.TYPE_WIFI) {
+                o.put("type", "wifi");
+                WifiManager wm = (WifiManager) act.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                WifiInfo wi = wm.getConnectionInfo();
+                if (wi != null) {
+                    String ssid = wi.getSSID();
+                    o.put("ssid", ssid == null ? "" : ssid.replace("\"", ""));
+                    o.put("level", WifiManager.calculateSignalLevel(wi.getRssi(), 5));
+                }
+            } else if (ni.getType() == ConnectivityManager.TYPE_ETHERNET) {
+                o.put("type", "ethernet");
+            } else {
+                o.put("type", "other");
+            }
+        } catch (Exception ignored) { }
+        return o.toString();
+    }
+
+    @JavascriptInterface
+    public String getVolume() {
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("cur", am.getStreamVolume(AudioManager.STREAM_MUSIC));
+            o.put("max", am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        } catch (JSONException ignored) { }
+        return o.toString();
+    }
+
+    @JavascriptInterface
+    public void setVolume(int v) {
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
+    }
+
+    @JavascriptInterface
+    public void openSettings(String which) {
+        String a = Settings.ACTION_SETTINGS;
+        if ("wifi".equals(which)) a = Settings.ACTION_WIFI_SETTINGS;
+        else if ("net".equals(which)) a = Settings.ACTION_WIRELESS_SETTINGS;
+        else if ("sound".equals(which)) a = Settings.ACTION_SOUND_SETTINGS;
+        else if ("date".equals(which)) a = Settings.ACTION_DATE_SETTINGS;
+        else if ("apps".equals(which)) a = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS;
+        else if ("security".equals(which)) a = Settings.ACTION_SECURITY_SETTINGS;
+        else if ("display".equals(which)) a = Settings.ACTION_DISPLAY_SETTINGS;
+        try {
+            act.startActivity(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            try {
+                act.startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) { }
+        }
+    }
+
+    @JavascriptInterface
+    public String getSysInfo() {
+        JSONObject o = new JSONObject();
+        try {
+            ActivityManager am = (ActivityManager) act.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            o.put("maker", Build.MANUFACTURER);
+            o.put("model", Build.MODEL);
+            o.put("android", Build.VERSION.RELEASE);
+            o.put("sdk", Build.VERSION.SDK_INT);
+            o.put("abi", Build.CPU_ABI);
+            o.put("cores", Runtime.getRuntime().availableProcessors());
+            o.put("ramTotal", mi.totalMem);
+            o.put("ramAvail", mi.availMem);
+            o.put("heap", am.getMemoryClass());
+            o.put("uptime", SystemClock.elapsedRealtime());
+        } catch (JSONException ignored) { }
+        return o.toString();
+    }
+
+    /** Apagar o reiniciar solo es posible con root. El resultado llega como evento "power". */
+    @JavascriptInterface
+    public void power(final String action) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String result = "noroot";
+                try {
+                    String cmd = "off".equals(action) ? "reboot -p" : "reboot";
+                    Process p = Runtime.getRuntime().exec(new String[] { "su", "-c", cmd });
+                    result = p.waitFor() == 0 ? "ok" : "noroot";
+                } catch (Exception e) {
+                    result = "noroot";
+                }
+                act.sendEvent("power", result);
+            }
+        }).start();
+    }
+
+    @JavascriptInterface
+    public void showKeyboard() { act.showKeyboard(); }
+
+    /* ======================== navegador ======================== */
+
+    @JavascriptInterface
+    public void browserGo(String url) { act.browserGo(url); }
+
+    @JavascriptInterface
+    public void browserShow(int x, int y, int w, int h) { act.browserShow(x, y, w, h); }
+
+    @JavascriptInterface
+    public void browserHide() { act.browserHide(); }
+
+    @JavascriptInterface
+    public void browserCmd(String cmd) { act.browserCmd(cmd); }
+
+    @JavascriptInterface
+    public void browserFocus() { act.browserFocus(); }
+
+    @JavascriptInterface
+    public void browserClose() { act.browserClose(); }
+}

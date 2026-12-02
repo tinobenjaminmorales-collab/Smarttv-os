@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'os.smartlife.desktop'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'os.smartlife.desktop'
+        // Android 4.4.4 KitKat (Smartlife SL-TV49LDSMT)
+        minSdk 19
+        // 22 evita los permisos en tiempo de ejecución de Android 6+; en 4.4 no cambia nada.
+        targetSdk 22
+        versionCode 1
+        versionName '1.0'
+        // Los iconos vectoriales se convierten a PNG para Android 4.4.
+        vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi']
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Firmado con la clave de depuración para poder instalarlo directamente en la TV.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// Sin dependencias: ni AndroidX ni librerías externas. El APK pesa muy poco.
