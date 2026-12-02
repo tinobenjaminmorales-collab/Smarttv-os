@@ -128,7 +128,7 @@ function wifiIcon(level) {
    Ajustes guardados en la TV
    ========================================================= */
 var DEF = {
-  accent: '#5b8cff', anim: true, lite: false, fast: true, scale: 1, h24: true,
+  accent: '#5b8cff', anim: true, lite: false, fast: true, scale: 1, h24: true, brApp: 'auto',
   dock: null, known: null, bookmarks: [
     { t: 'Wikipedia', u: 'https://es.m.wikipedia.org/' },
     { t: 'Buscador', u: 'https://lite.duckduckgo.com/lite/' },
@@ -265,6 +265,7 @@ var mock = {
   tvApps: function () { return JSON.stringify([{ pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.RootActivity', app: 'TV', label: 'RootActivity', score: 17 }, { pkg: 'com.mstar.tv.tvplayer.ui', cls: 'com.mstar.tv.tvplayer.ui.SourceListActivity', app: 'TV', label: 'Fuente de entrada', score: 15 }]); },
   openTv: function () { toast('En la TV, aquí se abre la app de TV del fabricante.', 'tv'); return 'ok:TV'; },
   launchActivity: function () { toast('En la TV, aquí se abre la entrada asignada.', 'tv'); return 'ok'; },
+  openUrlWith: function () { toast('En la TV, aquí se abre Firefox.', 'browser'); return 'ok'; },
   injectKey: function (k) { toast(k === 178 ? 'En la TV, aquí aparece su menú de fuentes.' : 'En la TV, aquí se pulsa la tecla TV.', 'tv'); },
   hasBundled: function () { return 'yes'; },
   installBundled: function () { toast('En la TV ahora se abre el instalador de Android.', 'download'); },
@@ -356,7 +357,7 @@ function gotThumb(p, d) {
    Entradas: apps del sistema, apps de Android, accesos
    ========================================================= */
 var SYS = {
-  browser: { n: 'Navegador', i: 'browser', c: '#1e4fd8', run: function () { go('browser'); } },
+  browser: { n: 'Navegador', i: 'browser', c: '#1e4fd8', run: function () { if (useFirefox()) call('openUrlWith', FIREFOX.pkg, ''); else go('browser'); } },
   store: { n: 'Tienda', i: 'store', c: '#6d28d9', run: function () { go('store'); } },
   media: { n: 'Multimedia', i: 'media', c: '#c2410c', run: function () { go('media'); } },
   apps: { n: 'Aplicaciones', i: 'apps', c: '#0f766e', run: function () { go('apps'); } },
@@ -1095,6 +1096,25 @@ function loadStore() {
 var BROWSERS = ['org.mozilla.fennec_fdroid', 'us.spotco.fennec_dos', 'org.mozilla.firefox', 'org.mozilla.focus', 'org.mozilla.klar',
   'acr.browser.lightning', 'acr.browser.barebones', 'de.baumann.browser', 'com.duckduckgo.mobile.android', 'org.bromite.bromite', 'org.chromium.chrome'];
 /* apps que vienen dentro de SmartLife (no necesitan internet para instalarse) */
+var FIREFOX = { pkg: 'org.mozilla.firefox', n: 'Firefox 68', c: '#ea580c',
+  url: 'https://ftp.mozilla.org/pub/mobile/releases/68.12.0/android-api-16/multi/fennec-68.12.0.multi.android-arm.apk',
+  s: 'Navegador oficial de Mozilla. Motor propio, mucho más moderno que el de Android 4.4.' };
+function hasFirefox() { return INSTALLED[FIREFOX.pkg] != null; }
+function useFirefox() { return S.brApp !== 'smartlife' && hasFirefox(); }
+function installFirefox() {
+  if (DL[FIREFOX.pkg] && DL[FIREFOX.pkg].state === 'progress') { toast('Firefox ya se está descargando: ' + DL[FIREFOX.pkg].pct + '%', 'download'); return; }
+  DL[FIREFOX.pkg] = { name: FIREFOX.n, pct: 0, state: 'progress' };
+  call('download', FIREFOX.pkg, FIREFOX.url, 'firefox-68.apk');
+  toast('Descargando Firefox desde Mozilla (unos 50 MB)…', 'download');
+  if (page === PAGES.store) PAGES.store.render(true);
+}
+function firefoxCard() {
+  var inst = hasFirefox(), d = DL[FIREFOX.pkg];
+  var badge = inst ? 'Instalado · Abrir' : d && d.state === 'progress' ? 'Descargando ' + d.pct + '%' : 'Instalar';
+  return '<button class="f card c-store" data-key="bd:' + FIREFOX.pkg + '" data-c="' + act(function () {
+    if (inst) call('openUrlWith', FIREFOX.pkg, ''); else installFirefox();
+  }) + '"><span class="ph-ic logo" style="' + logoBg(FIREFOX.c) + '">' + ic('browser') + '</span><span class="tx"><b>' + esc(FIREFOX.n) + '</b><span>' + esc(FIREFOX.s) + '</span><em class="ok">' + badge + '</em></span></button>';
+}
 var BUNDLED = [{ file: 'skytube-tv.apk', pkg: 'free.rm.skytube.tv', n: 'SkyTube TV', s: 'YouTube sin anuncios, con botón de calidad. Versión mejorada para tu TV.', c: '#be185d' }];
 function bundledCards() {
   return BUNDLED.filter(function (b) { return call('hasBundled', b.file) === 'yes'; }).map(function (b) {
@@ -1132,7 +1152,7 @@ PAGES.store = {
     if (storeTab === 'explore') {
       if (storeState.state === 'loading') html += '<div class="note">' + ic('download') + '<span class="grow">Descargando el catálogo… ' + storeState.pct + '%<div class="bar" style="margin-top:8px"><div style="width:' + storeState.pct + '%"></div></div></span></div>';
       else if (storeState.state === 'error') html += '<div class="note">' + ic('info') + '<span class="grow">No se pudo actualizar el catálogo: ' + esc(storeState.msg || '') + '</span><button class="f btn sm" data-a="refresh">Reintentar</button></div>';
-      if (!storeQuery) html += rowHtml(79, 'Incluidas en SmartLife', bundledCards(), 'Se instalan sin internet');
+      if (!storeQuery) html += rowHtml(79, 'Instalación directa', bundledCards() + firefoxCard(), 'SkyTube TV (incluida) y Firefox (desde Mozilla)');
       if (!storeQuery) html += rowHtml(80, 'Streaming', STREAM.map(streamCard).join(''), 'Ábrelas o añádelas a Inicio');
       if (!STORE) {
         if (storeState.state !== 'loading') html += '<div class="note">' + ic('store') + '<span class="grow">Descarga el catálogo de aplicaciones (unos 30 MB, solo la primera vez y al actualizar; puede tardar unos minutos).</span><button class="f btn sm pri" data-a="refresh">Descargar catálogo</button></div>';
@@ -1533,6 +1553,9 @@ function brNormalize(s) {
 function brOpen(raw) {
   var u = ytTv(brNormalize(raw)), el = PAGES.browser.el;
   if (!u) return;
+  if (useFirefox() && !isTvSite(u)) {
+    if (call('openUrlWith', FIREFOX.pkg, u) === 'ok') { addHistory(u, domain(u)); return; }
+  }
   if (page !== PAGES.browser) { go('browser', { url: u }); return; }
   BR.url = u; BR.title = '';
   brImm(isTvSite(u));
@@ -1671,7 +1694,10 @@ function seRender(keepA) {
   } else if (secCur === 'browser') {
     var tz = '';
     [90, 100, 125, 150].forEach(function (x) { tz += '<button class="f btn sm' + (S.br.text === x ? ' on' : '') + '" data-a="tz:' + x + '">' + x + '%</button>'; });
-    html += srow('Bloquear anuncios y rastreadores', 'Las páginas cargan mucho más rápido y gastan menos memoria.', tgl('br:adblock', S.br.adblock)) +
+    html += srow('Navegador predeterminado', hasFirefox() ? 'Firefox muestra mucho mejor las webs modernas. YouTube sigue abriéndose en su versión para TV.' : 'Instala Firefox para ver mejor las webs modernas.',
+        hasFirefox() ? '<span class="seg"><button class="f btn sm' + (useFirefox() ? ' on' : '') + '" data-a="brapp:firefox">Firefox</button><button class="f btn sm' + (useFirefox() ? '' : ' on') + '" data-a="brapp:smartlife">SmartLife</button></span>'
+          : bt('ffinstall', 'Instalar Firefox', 'download', true)) +
+      srow('Bloquear anuncios y rastreadores', 'Las páginas cargan mucho más rápido y gastan menos memoria.', tgl('br:adblock', S.br.adblock)) +
       srow('Pedir la versión móvil de las webs', 'Más ligera y fluida en esta TV. Desactívala si una web se ve incompleta.', tgl('br:mobile', S.br.mobile)) +
       srow('Ahorro de datos', 'No carga imágenes: lo más rápido para leer noticias o buscar.', tgl('br:noimg', S.br.noimg)) +
       srow('Quitar animaciones de las webs', 'Las páginas se mueven más fluidas en esta TV.', tgl('br:calm', S.br.calm !== false)) +
@@ -1727,6 +1753,8 @@ function seAct(a) {
   if (a.indexOf('ac:') === 0) { S.accent = a.slice(3); applyLook(); }
   else if (a.indexOf('sc:') === 0) { S.scale = +a.slice(3); applyScale(); }
   else if (a === 'anim' || a === 'lite' || a === 'h24' || a === 'fast') { S[a] = !S[a]; applyLook(); tick(); if (a === 'fast') renderHome(); }
+  else if (a.indexOf('brapp:') === 0) { S.brApp = a.slice(6); toast(a.slice(6) === 'firefox' ? 'Las webs se abrirán en Firefox.' : 'Las webs se abrirán en el navegador de SmartLife.', 'check'); }
+  else if (a === 'ffinstall') { installFirefox(); return; }
   else if (a.indexOf('br:') === 0) { S.br[a.slice(3)] = !S.br[a.slice(3)]; call('browserConfig', JSON.stringify(S.br)); }
   else if (a.indexOf('tz:') === 0) { S.br.text = +a.slice(3); call('browserConfig', JSON.stringify(S.br)); }
   else if (a === 'clearhist') { S.history = []; S.recents = S.recents.filter(function (r) { return r.k.indexOf('web:') !== 0; }); homeDirty = true; toast('Historial borrado.', 'check'); }
@@ -1823,7 +1851,12 @@ function buildShell() {
     '<div id="pop" hidden></div><div id="player" hidden></div><div id="modal" hidden></div><div id="toasts"></div>' +
     '<div id="splash">' + ic('logo') + '<b>SMARTLIFE</b></div><style id="accent"></style>';
   $$('.ri .lb').forEach(function (l) { l.classList.add('fx'); });
-  $$('.ri[data-p]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-p'); if (p === 'tv') openSource('tv'); else go(p); }; });
+  $$('.ri[data-p]').forEach(function (b) { b.onclick = function () {
+    var p = b.getAttribute('data-p');
+    if (p === 'tv') openSource('tv');
+    else if (p === 'browser' && useFirefox()) call('openUrlWith', FIREFOX.pkg, '');
+    else go(p);
+  }; });
   $('.ri[data-a="power"]').onclick = powerMenu;
 }
 function boot() {

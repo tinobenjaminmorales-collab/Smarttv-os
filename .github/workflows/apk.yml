@@ -45,6 +45,13 @@ jobs:
       - name: Preparar el APK
         run: cp app/build/outputs/apk/release/app-release.apk SmartLifeOS.apk
 
+      # Firefox 68: última versión oficial de Mozilla para Android 4.4 (sin modificar)
+      - name: Descargar Firefox 68 desde Mozilla
+        continue-on-error: true
+        run: |
+          curl -fL --retry 3 -o Firefox68.apk "https://ftp.mozilla.org/pub/mobile/releases/68.12.0/android-api-16/multi/fennec-68.12.0.multi.android-arm.apk"
+          ls -la Firefox68.apk
+
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -60,3 +67,4 @@ jobs:
           files: |
             SmartLifeOS.apk
             SkyTubeTV.apk
+            Firefox68.apk

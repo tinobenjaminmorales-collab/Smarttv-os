@@ -838,6 +838,26 @@ public class OsBridge {
         }).start();
     }
 
+    /** Abre una web en otro navegador instalado (por ejemplo Firefox). Devuelve "ok" o "error". */
+    @JavascriptInterface
+    public String openUrlWith(String pkg, String url) {
+        try {
+            Intent i;
+            if (url == null || url.length() == 0) {
+                i = pm.getLaunchIntentForPackage(pkg);
+                if (i == null) return "error";
+            } else {
+                i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.setPackage(pkg);
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return "ok";
+        } catch (Exception e) {
+            return "error";
+        }
+    }
+
     /** Abre una pantalla concreta de una app (la que la persona asignó a un botón). */
     @JavascriptInterface
     public String launchActivity(String pkg, String cls) {
