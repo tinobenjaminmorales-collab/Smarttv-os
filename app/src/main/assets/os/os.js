@@ -267,7 +267,7 @@ var mock = {
   launchActivity: function () { toast('En la TV, aquí se abre la entrada asignada.', 'tv'); return 'ok'; },
   openUrlWith: function () { toast('En la TV, aquí se abre Firefox.', 'browser'); return 'ok'; },
   injectKey: function (k) { toast(k === 178 ? 'En la TV, aquí aparece su menú de fuentes.' : 'En la TV, aquí se pulsa la tecla TV.', 'tv'); },
-  hasBundled: function () { return 'yes'; },
+  hasBundled: function (f) { return f === 'firefox-68.apk' ? 'no' : 'yes'; },
   installBundled: function () { toast('En la TV ahora se abre el instalador de Android.', 'download'); },
   deleteFile: function () { return 'ok'; }
 };
@@ -1102,6 +1102,7 @@ var FIREFOX = { pkg: 'org.mozilla.firefox', n: 'Firefox 68', c: '#ea580c',
 function hasFirefox() { return INSTALLED[FIREFOX.pkg] != null; }
 function useFirefox() { return S.brApp !== 'smartlife' && hasFirefox(); }
 function installFirefox() {
+  if (call('hasBundled', 'firefox-68.apk') === 'yes') { toast('Instalando Firefox…', 'download'); call('installBundled', 'firefox-68.apk'); return; }
   if (DL[FIREFOX.pkg] && DL[FIREFOX.pkg].state === 'progress') { toast('Firefox ya se está descargando: ' + DL[FIREFOX.pkg].pct + '%', 'download'); return; }
   DL[FIREFOX.pkg] = { name: FIREFOX.n, pct: 0, state: 'progress' };
   call('download', FIREFOX.pkg, FIREFOX.url, 'firefox-68.apk');
@@ -1871,6 +1872,14 @@ function boot() {
   setInterval(updateNet, 30000);
   W.addEventListener('resize', applyScale);
   setTimeout(function () { call('findMedia'); }, 4000);
+  // Firefox viene dentro de SmartLife: se instala solo la primera vez (hasta 2 intentos si se cancela)
+  setTimeout(function () {
+    if (hasFirefox() || (S.ffTries || 0) >= 2 || call('hasBundled', 'firefox-68.apk') !== 'yes') return;
+    S.ffTries = (S.ffTries || 0) + 1;
+    saveS();
+    toast('Instalando Firefox como navegador. Si Android lo pide, pulsa «Instalar».', 'browser');
+    call('installBundled', 'firefox-68.apk');
+  }, 6000);
   call('browserConfig', JSON.stringify(S.br));
   go('home');
   setTimeout(function () {
@@ -1899,7 +1908,9 @@ var OS = W.OS = {
       if (page && page.id === 'media') PAGES.media.render();
     } else if (name === 'net') updateNet();
     else if (name === 'apps') {
+      var hadFf = hasFirefox();
       loadApps(); homeDirty = true;
+      if (!hadFf && hasFirefox() && S.brApp !== 'smartlife') toast('Firefox instalado: ahora es tu navegador.', 'check');
       if (page && page.id === 'apps') PAGES.apps.render();
       if (page && page.id === 'store') PAGES.store.render(true);
       if (page && page.id === 'home') renderHome(true);

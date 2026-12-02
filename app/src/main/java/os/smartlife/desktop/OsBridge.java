@@ -607,12 +607,22 @@ public class OsBridge {
                     while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
                     fo.close();
                     in.close();
-                    installApk(out.getAbsolutePath());
+                    // Con root se instala sin preguntar; sin root, Android pide una confirmación.
+                    if (!silentInstall(out.getAbsolutePath())) installApk(out.getAbsolutePath());
                 } catch (Exception e) {
                     act.sendEvent("dl", "{\"id\":\"bundled\",\"state\":\"error\",\"msg\":\"No se pudo preparar la instalación.\"}");
                 }
             }
         }).start();
+    }
+
+    private boolean silentInstall(String path) {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[] { "su", "-c", "pm install -r '" + path.replace("'", "") + "'" });
+            return p.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /* ======================== red, sonido y sistema ======================== */
