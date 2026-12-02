@@ -48,7 +48,7 @@ final class Store {
     static final java.util.Set<String> FEATURED = new java.util.HashSet<String>(java.util.Arrays.asList(
             "org.schabi.newpipe", "org.videolan.vlc", "org.jellyfin.androidtv", "org.jellyfin.mobile",
             "is.xyz.mpv", "com.github.libretube", "org.polymorphicshade.newpipe", "de.danoeh.antennapod",
-            "org.xbmc.kodi", "com.newpipe.legacy"));
+            "org.xbmc.kodi", "com.newpipe.legacy", "free.rm.skytube.oss", "free.rm.skytube.extra"));
 
     private Store() { }
 
