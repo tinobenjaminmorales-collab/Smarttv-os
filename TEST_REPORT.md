@@ -1,0 +1,102 @@
+# SmartLife OS 11.0 — Informe de pruebas
+
+Fecha: 5 de diciembre de 2026.
+
+**Estados usados**
+- **Verificado**: se ejecutó y pasó.
+- **Probado en emulador**: no aplica en esta versión — no hubo emulador de Android 4.4 disponible.
+- **Inspeccionado estáticamente**: revisado en el código y compilado, pero no ejecutado.
+- **Pendiente de prueba física**: solo se puede confirmar en la TV.
+
+Ninguna prueba se ejecutó en el televisor ni en un emulador de Android. Las pruebas de interfaz se hicieron
+en Chromium de escritorio (Playwright) con la simulación del puente (`mock` en `os.js`), que imita las
+respuestas de Android pero **no** las sustituye.
+
+## 1. Compilación y sintaxis
+
+| Prueba | Herramienta | Estado |
+|---|---|---|
+| Las 7 clases Java compilan contra las clases reales de Android 4.4 (API 19) | `javac` + `android-all-4.4_r1` | Verificado |
+| `os.js` y `pagenav.js` son ES5 válido (sin `let`, `const`, flechas…) | `acorn --ecma5` | Verificado |
+| APK firmado generado por Gradle en GitHub Actions | GitHub Actions (ver §5) | Ver §5 |
+
+## 2. Pruebas unitarias de `Guard` (sin Android)
+
+`GuardTest`: **32 correctas, 0 fallidas** — Verificado (también se ejecutan en cada compilación de CI).
+Cubren: rutas dentro/fuera, `..`, prefijo engañoso (`usb2`), carácter nulo, raíz del sistema, enlace simbólico
+hacia fuera; URLs `https`/`http` públicas, `ftp`, `file`, `javascript:`, `localhost`, `127.0.0.1`, `10.x`,
+`172.16–31`, `192.168`, `169.254.169.254`, IPv6 `::1`, IPv6 mapeada privada, número decimal, `.local`,
+vacía, sin host; teclas permitidas y prohibidas; nombres de archivo con rutas y punto inicial.
+
+## 3. Pruebas funcionales de la interfaz (Playwright, 1280×720)
+
+**24 correctas, 0 fallidas, 0 errores de JavaScript** — Verificado (en navegador, con simulación del puente).
+
+| Prueba | Estado |
+|---|---|
+| La barra superior cabe en 1280 px (con el nuevo botón de Centro de control) | Verificado |
+| La sección Películas ya no existe | Verificado |
+| Navegación en filas: derecha, abajo, y arriba vuelve a la tarjeta anterior | Verificado |
+| Tecla Menú sin opciones abre el Centro de control; Menú lo cierra | Verificado |
+| Volumen +/− actualiza el Centro de control | Verificado |
+| El foco se mueve dentro del Centro de control | Verificado |
+| Monitor del sistema muestra datos; Diagnóstico abre su resultado | Verificado |
+| Centro de errores lista entradas; «Borrar todo» (con confirmación) lo vacía | Verificado |
+| Ajustes tiene 8 categorías | Verificado |
+| Modo rendimiento se alterna; «Liberar memoria» informa la RAM libre | Verificado |
+| Tema Noche se aplica | Verificado |
+| Prueba DRM muestra formato, códec, MSE, EME y Widevine por separado. En Chromium de escritorio sin Widevine el resultado fue «No compatible / Widevine: No (NotSupportedError)», que es correcto | Verificado |
+| Instalar una app incluida muestra tamaño, espacio libre, versión e integridad antes de hacer nada | Verificado |
+| Progreso de instalación y aviso final de confirmar en Android | Verificado (simulado) |
+| Ocultar una app la quita de la lista; la pestaña Ocultas la muestra | Verificado |
+| Archivos: ordenar cambia a Fecha | Verificado |
+| El foco se recupera en `onResume` si el elemento desapareció | Verificado |
+| Depuración de navegación visible | Verificado |
+
+## 4. Preferencias, resoluciones y rendimiento de la navegación (Playwright)
+
+**9 correctas, 0 fallidas** — Verificado.
+
+| Prueba | Resultado |
+|---|---|
+| JSON de preferencias dañado → se recupera la copia de seguridad y se avisa | Verificado |
+| Migración 10.x → 11: quita `ffTries`, corrige un tipo inválido, conserva acento y tamaño | Verificado |
+| Dañado y sin copia → valores de fábrica y la interfaz arranca | Verificado |
+| Valores fuera de rango (`scale: 9`, acento inválido, página inexistente) → fábrica; los válidos se mantienen | Verificado |
+| Arranca en la página elegida en Ajustes | Verificado |
+| 1920×1080: el lienzo llena la pantalla | Verificado |
+| 1366×768: el lienzo llena la pantalla (1365×768 por redondeo) | Verificado |
+| 1280×720: el lienzo llena la pantalla | Verificado |
+| En las filas de Inicio cada pulsación mide solo la fila (6 elementos, < 1 ms en escritorio) | Verificado en escritorio; tiempo en la TV **pendiente de prueba física** |
+
+Capturas: Inicio a 720p, 1366×768 y 1080p; Centro de control; Monitor; Diagnóstico; Centro de errores;
+las categorías de Ajustes; tema Noche; prueba DRM; confirmación de instalación; apps ocultas; Archivos; depuración.
+
+## 5. Compilación en CI
+
+Se completa al terminar la compilación de GitHub Actions (ver la sección añadida al final).
+
+## 6. Inspeccionado estáticamente (compila, no ejecutado en Android)
+
+| Parte | Notas |
+|---|---|
+| `OsBridge`: validaciones con `Guard` en `listDir`, `openFile`, `deleteFile`, `thumb`, `installApk`, `download`, `fetchText`, `proxyUrl`, `injectKey`, `launchActivity`, `browserGo` | La lógica de validación sí está verificada (§2) |
+| `installBundled`: espacio, copia cancelable, SHA-256, paquete esperado, versión ya instalada, borrado de la copia al instalarse | Pendiente de prueba física |
+| `StreamProxy`: 403 sin clave, 400 con URL privada, 503 con más de 4 conexiones | No se pudo ejecutar fuera de Android (usa `Diag`/`android.util.Log`) |
+| `Diag`: persistencia en `diag.json`, 200 entradas, 7 días, escritura atómica | Pendiente de prueba física |
+| `getSysInfo` ampliado (pantalla real, memoria del sistema, versión de la app, caché) | Pendiente de prueba física |
+| Recorte de cachés a 20 MB al arrancar | Pendiente de prueba física |
+| `setAllowFileAccessFromFileURLs(false)`: iconos, miniaturas y fotos deben seguir viéndose | Pendiente de prueba física |
+| Lista de apps con indicador «hecha para TV» (Leanback) | Pendiente de prueba física |
+
+## 7. Pendiente de prueba física en la TV
+
+1. Instalar la 11.0 encima de la 10.1 y comprobar que se conservan favoritos y ajustes.
+2. Arrancar sin Firefox y comprobar que **no** aparece ningún instalador por sí solo.
+3. Instalar Firefox y SkyTube TV desde Ajustes → Aplicaciones (confirmación, progreso, cancelar, instalar).
+4. Fotos, miniaturas e iconos visibles (cambio de acceso a archivos).
+5. HDMI/AV/TV desde la fila «Entradas de la TV» (teclas simuladas permitidas).
+6. Navegador, YouTube para TV, ElisWorld.
+7. Prueba DRM en la TV (se espera «No compatible»: Android 4.4 no trae Widevine para el navegador).
+8. Centro de control con la tecla Menú del mando real.
+9. Fluidez con el modo rendimiento activado.
