@@ -1,4 +1,39 @@
-# SmartLife OS 11.0 — Informe de pruebas
+# SmartLife OS 11.0 Lumen Edition — Informe de pruebas
+
+Fecha: 5 de diciembre de 2026. El rediseño LUMEN solo cambia la interfaz (`os.css`, `os.js`); el código
+Java no cambió respecto a la 11.0, así que los apartados 2, 5 y 6 siguen valiendo tal cual.
+
+## Lumen: pruebas repetidas tras el rediseño
+
+| Prueba | Resultado |
+|---|---|
+| `os.js` y `pagenav.js` son ES5 válido | Verificado |
+| Pruebas funcionales (Playwright, 1280×720, con simulación del puente) | **24 correctas, 0 fallidas, 0 errores JS** — Verificado |
+| Preferencias, migración (ahora v12: «amanecer» → «lumen», azul antiguo → verde agua), resoluciones y navegación | **9 correctas, 0 fallidas** — Verificado |
+| Ajustes tiene 8 categorías (nueva: Almacenamiento) | Verificado |
+| Centro de control cabe entero en 720 px (antes de corregirlo se cortaba el último bloque) | Verificado en captura |
+
+## Lumen: revisión visual (capturas reales en Chromium de escritorio)
+
+Se capturaron y revisaron: Inicio (sin datos y con una foto reciente), Favoritos con foco, fila Sistema,
+Entradas de la TV, Aplicaciones, Centro de control, Ajustes (Apariencia, Navegación, Sistema), Archivos,
+Galería, Tienda, Buscar, Navegador, Reproductor con indicador de volumen, diálogo de Energía y menú de
+opciones; Inicio también a 1366×768 y 1920×1080, en modo rendimiento y con animaciones.
+
+Problemas encontrados en la revisión y corregidos:
+1. El Centro de control se salía por abajo en 720 px → bloques más compactos, cerrar en la cabecera.
+2. La luz del héroe se cortaba con un borde recto → luz y anillos dentro del área del héroe.
+3. El botón «YouTube» salía repetido cuando YouTube ya era el destacado → se omite.
+4. Los fondos de las apps eran colores saturados → grafito teñido al 10 % con el color del icono.
+5. Las fichas de Sistema heredaban el fondo de color → fichas transparentes con icono en cuadro.
+6. «1 avisos» → «1 aviso».
+
+No probado: el aspecto en la TV real (el WebView de Android 4.4 puede pintar distinto algunos detalles,
+por ejemplo los degradados radiales del héroe o el grosor de las fuentes) — **pendiente de prueba física**.
+
+---
+
+# SmartLife OS 11.0 — Informe de pruebas (base, sin cambios en Java)
 
 Fecha: 5 de diciembre de 2026.
 

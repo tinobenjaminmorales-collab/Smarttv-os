@@ -1,6 +1,6 @@
 # SmartLife OS · TV
 
-> **Versión 11.0** — Centro de control, Monitor del sistema, Centro de errores, modo rendimiento,
+> **Versión 11.0 · Lumen Edition** — nueva identidad visual LUMEN (grafito y verde agua, pensada para el sofá). Centro de control, Monitor del sistema, Centro de errores, modo rendimiento,
 > instalación de apps incluidas solo con tu permiso (con comprobación de integridad) y validación de
 > seguridad del puente nativo. Detalles en [CHANGELOG.md](CHANGELOG.md), [DOCUMENTATION.md](DOCUMENTATION.md),
 > [TEST_REPORT.md](TEST_REPORT.md) y [AUDIT_REPORT.md](AUDIT_REPORT.md).

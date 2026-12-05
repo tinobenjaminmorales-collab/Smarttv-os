@@ -1,5 +1,48 @@
 # Cambios de SmartLife OS
 
+## 11.0 Lumen Edition — 5 de diciembre de 2026
+
+Nueva identidad visual completa, **LUMEN**, sobre la misma 11.0 (misma arquitectura, mismas funciones,
+mismo puente con Android). Copia de seguridad de la versión anterior en la rama `backup-11.0`.
+Se descartó una primera propuesta («Nebula», azul y violeta) que no gustó; no llegó a publicarse.
+
+### Identidad
+- Paleta grafito (#0B1014 → #26333B) con **verde agua #78BFB7** como color de selección y acción, y
+  **ámbar #E6B879** solo para fecha, encabezados de sección y avisos. Texto #F1F3EF / #A7B0AD / #737F7D.
+- Marca nueva: disco a medio iluminar + logotipo «LUMEN · SmartLife OS» (SVG propio, sin recursos externos).
+- Tipografía del sistema (Roboto) con jerarquía clara: titular 42, hora 32, secciones 22, apps 15, pie 13.
+- Foco visible desde el sofá: los controles se rellenan de verde agua con texto oscuro; las tarjetas
+  crecen un 4 % con un borde fino. El color de acento elegido en Ajustes se aplica a la selección.
+- Se quitó el fondo animado, los degradados saturados de las tarjetas y las animaciones permanentes.
+  Las animaciones son de 120–200 ms (240 ms el panel lateral), solo con transform/opacity, y se apagan
+  con el modo rendimiento o el interruptor de animaciones.
+
+### Pantallas
+- **Inicio**: encabezado con marca, hora, fecha y conexión; **héroe** sin caja que muestra lo último
+  que abriste desde SmartLife (dato real) o, si no hay nada, YouTube/SkyTube, con estado real de
+  disponibilidad (avisa «Sin conexión» si hace falta internet). Si hay una foto local y no está activo el
+  modo rendimiento, se funde con el fondo; si no, una composición de luz y anillos en CSS.
+  Debajo: estante de **Favoritos**, **Recientes**, **Sistema** (fichas horizontales: Aplicaciones,
+  Multimedia, Navegador, Archivos, Ajustes, Control), Entradas de la TV, Ver y escuchar, Web, Fotos,
+  Tienda y un **pie** con la versión real, el televisor y los atajos del mando.
+- **Aplicaciones**: iconos grandes sobre grafito apenas teñido por el color del propio icono.
+- **Centro de control**: panel lateral a pantalla completa con hora, fecha y estado del televisor;
+  conectividad, sonido (volumen real), sistema (memoria y almacenamiento reales, modo rendimiento,
+  liberar memoria) y accesos (Ajustes, Monitor, Diagnóstico, Información, Errores, Android,
+  Reiniciar interfaz). Sin controles simulados.
+- **Ajustes**: 8 categorías (Apariencia, Aplicaciones, Navegación —incluye el navegador web—,
+  Rendimiento, Multimedia, **Almacenamiento** —nueva, con cada unidad y su espacio real—, Sistema,
+  Información), cabecera por sección e interruptores grandes de 76 × 40 px.
+- **Archivos**: icono por tipo en color discreto, ubicación legible («Memoria interna › DCIM › Camera»),
+  tamaño y fecha.
+- **Reproductor**: controles grandes, barra de progreso y un indicador de volumen propio.
+- Diálogos, menú de opciones, avisos, Tienda, Buscar y Navegador con el mismo lenguaje visual.
+
+### Datos
+- Preferencias versión 12: el fondo «Amanecer» pasa a «Lumen» y el azul de fábrica antiguo al verde agua.
+  Se conservan favoritos, historial, apps ocultas y el resto de ajustes.
+- `versionCode 16`, `versionName '11.0 Lumen'`.
+
 ## 11.0 — 5 de diciembre de 2026
 
 Versión de estabilidad, seguridad y diagnóstico. Parte de la 10.1 (rama `backup-10.1`) sin reconstruir nada:

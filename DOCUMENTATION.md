@@ -1,4 +1,4 @@
-# SmartLife OS 11.0 — Documentación técnica
+# SmartLife OS 11.0 Lumen Edition — Documentación técnica
 
 ## 1. Qué es
 
@@ -52,7 +52,7 @@ El manifiesto lo genera `tools/bundle-manifest.sh` en la compilación (GitHub Ac
 
 ## 5. Preferencias
 
-Clave `sltv` en `localStorage`, versión `v: 11`. Copia `sltv.bak` antes de cada guardado.
+Clave `sltv` en `localStorage`, versión `v: 12` (Lumen: `theme` = `lumen` | `noche` | `solido`). Copia `sltv.bak` antes de cada guardado.
 `validPrefs` comprueba el tipo de cada clave, enumeraciones (`brApp`, `start`, `theme`, `fxSort`), rango de `scale` y formato de `accent`.
 Si `sltv` está dañada se usa `sltv.bak`; si tampoco sirve, valores de fábrica. `migratePrefs` solo añade o corrige.
 
@@ -101,3 +101,40 @@ Pruebas sin Android:
 ```bash
 javac -d build/gt app/src/main/java/os/smartlife/desktop/Guard.java app/src/test/java/os/smartlife/desktop/GuardTest.java && java -cp build/gt os.smartlife.desktop.GuardTest
 ```
+
+## 10. Sistema visual LUMEN
+
+Todo el estilo vive en `assets/os/os.css`, ordenado por componentes. No hay variables CSS (el WebView de
+Android 4.4 no las admite): los tokens están escritos en la cabecera del archivo y se repiten a mano.
+
+| Token | Valor |
+|---|---|
+| Fondos | `#0B1014` (tinta), `#11191F` (grafito), `#151D23` (superficie), `#202B33` (elevada), `#26333B` (sutil) |
+| Acento | `#78BFB7` verde agua (selección, acciones, indicadores) · `#92D2C8` claro |
+| Secundario | `#E6B879` ámbar (fecha, encabezados de sección, avisos) |
+| Texto | `#F1F3EF`, `#A7B0AD`, `#737F7D` · borde `#2A373C` · error `#E08A80` |
+| Tipo | titular 42/300 · hora 32/300 · sección 22/500 · nombre de app 15 · pie 13 (Roboto del sistema) |
+| Márgenes | 56 px a los lados (zona segura) · lienzo 1280 × 720 escalado con `zoom` |
+| Foco | controles: relleno de acento y texto `#0B1014`; tarjetas: borde de 1 px + escala 1.04 |
+| Movimiento | 120–200 ms (240 ms el panel lateral), solo `transform` y `opacity`, solo con `#os.anim` |
+
+| Componente (concepto) | Clases reales |
+|---|---|
+| LumenHeader | `#rail`, `.ri`, `.mark`, `.wm`, `#status`, `#clock`, `#cdate` |
+| LumenHero | `.hero` (`.hglow`, `.hring`, `.hart`, `.hbg` + `.hscrim` con foto local, `.hx`, `.avail`, `.hacts`) |
+| LumenSectionTitle | `.row h3` (+ `small`) |
+| Estante de favoritos | `.row.r-fav` |
+| LumenAppItem / LumenAppGrid | `.card.c-app` (+ `.tl`), `.grid` |
+| Fichas de sistema | `.row.r-chip .c-app` |
+| LumenFooter | `.foot` |
+| LumenSidebar / LumenPanel | `.se`, `.se-nav`, `.sn`, `.se-main`, `.se-hd`, `.srow`, `h4.shd` |
+| LumenControl | `.btn` (`.pri`, `.on`, `.sm`), `.ib`, `.tab`, `.tg`, `.sw`, `.field`, `.bar`, `.mbar` |
+| LumenDialog | `#modal .dlg`, `#pop .mi`, `.toast`; panel lateral `#modal.sheet .dlg.ccw` |
+
+Variantes en `#os`: `.anim` (animaciones), `.fast` (modo rendimiento: sin transiciones ni escala),
+`.lite` (sin sombras), `.th-noche`, `.th-solido`. El acento que elige la persona se inyecta en
+`<style id="accent">` desde `applyLook()` y solo cambia la selección y los indicadores.
+
+`logoBg(color)` y `applyIcon()` tiñen la superficie de una tarjeta con un 10 % del color de la marca o del
+icono real (nunca un fondo saturado). El héroe (`heroPick()`) usa solo `S.recents`; sin datos muestra
+YouTube (SkyTube si está instalada). La foto de fondo solo sale de `MEDIA` (archivos locales), nunca de internet.

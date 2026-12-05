@@ -66,7 +66,7 @@ function tintOf(s) { var n = 0; s = String(s); for (var i = 0; i < s.length; i++
    Iconos propios (SVG de trazo)
    ========================================================= */
 var I = {
-  logo: '<rect x="3.5" y="3.5" width="17" height="17" rx="5.5"/><path d="M7 15.5a5 5 0 0 1 10 0"/><path d="M7 15.5h10"/><circle cx="12" cy="8.6" r="1.5" class="fill"/>',
+  logo: '<circle cx="12" cy="12" r="8.6"/><path class="fill" d="M12 3.4a8.6 8.6 0 0 1 0 17.2z"/><circle cx="12" cy="12" r="3" class="dim fill"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   home: '<path d="M4 11 12 4.5l8 6.5"/><path d="M6.5 9.5V19.5h11V9.5"/>',
   apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
@@ -136,11 +136,11 @@ function wifiIcon(level) {
 /* =========================================================
    Ajustes guardados en la TV
    ========================================================= */
-var PREFS_V = 11;
+var PREFS_V = 12;
 var DEF = {
   v: PREFS_V,
-  accent: '#5b8cff', anim: true, lite: false, fast: true, scale: 1, h24: true, brApp: 'auto',
-  thumbs: true, bgLow: false, start: 'home', theme: 'amanecer', navDebug: false, fxSort: 'name',
+  accent: '#78BFB7', anim: true, lite: false, fast: true, scale: 1, h24: true, brApp: 'auto',
+  thumbs: true, bgLow: false, start: 'home', theme: 'lumen', navDebug: false, fxSort: 'name',
   dock: null, known: null, hidden: [], bookmarks: [
     { t: 'Wikipedia', u: 'https://es.m.wikipedia.org/' },
     { t: 'Buscador', u: 'https://lite.duckduckgo.com/lite/' },
@@ -151,7 +151,7 @@ var DEF = {
   repos: 'https://f-droid.org/repo, https://f-droid.org/archive, https://apt.izzysoft.de/fdroid/repo'
 };
 /* valores permitidos para las opciones de texto (lo demás se valida por tipo) */
-var PREF_ENUM = { brApp: ['auto', 'firefox', 'smartlife'], start: ['home', 'apps', 'media', 'browser', 'store'], theme: ['amanecer', 'noche', 'solido'], fxSort: ['name', 'date', 'size'] };
+var PREF_ENUM = { brApp: ['auto', 'firefox', 'smartlife'], start: ['home', 'apps', 'media', 'browser', 'store'], theme: ['lumen', 'noche', 'solido'], fxSort: ['name', 'date', 'size'] };
 var PREFS_NOTE = null;
 function typeOfPref(v) { return v === null ? 'null' : Object.prototype.toString.call(v) === '[object Array]' ? 'array' : typeof v; }
 function cloneDef(k) { var d = DEF[k]; return d && typeof d === 'object' ? JSON.parse(JSON.stringify(d)) : d; }
@@ -179,6 +179,9 @@ function validPrefs(raw) {
     if (okType && dt === 'object' && k === 'br') { for (var b in DEF.br) if (rv[b] === undefined) rv[b] = DEF.br[b]; }
     if (okType) o[k] = rv; else { o[k] = cloneDef(k); fixed++; }
   }
+  // 12 (Lumen): el fondo «amanecer» pasa a «lumen»; el azul de fábrica antiguo, al verde agua de Lumen
+  if (o.theme === 'amanecer' || o.theme === 'nebula') o.theme = 'lumen';
+  if (o.accent === '#5b8cff' || o.accent === '#6979F8') o.accent = '#78BFB7';
   o.v = PREFS_V;
   o._fixed = fixed;
   return o;
@@ -428,7 +431,8 @@ function applyIcon(el, v) {
   if (!v) return;
   if (el.tagName === 'IMG') el.src = v.i;
   var card = closest(el, 'card');
-  if (card && card.getAttribute('data-tint') === '1' && v.c) card.style.backgroundColor = v.c;
+  // Lumen: el color del icono solo tiñe levemente la superficie oscura de la tarjeta
+  if (card && card.getAttribute('data-tint') === '1' && /^#[0-9a-fA-F]{6}$/.test(v.c || '')) card.style.backgroundColor = mixHex(v.c, '#151D23', 0.1);
 }
 function pumpIcons() {
   icoBusy = icoQ.length > 0;
@@ -471,6 +475,8 @@ var SYS = {
   store: { n: 'Tienda', i: 'store', c: '#6d28d9', run: function () { go('store'); } },
   media: { n: 'Multimedia', i: 'media', c: '#c2410c', run: function () { go('media'); } },
   apps: { n: 'Aplicaciones', i: 'apps', c: '#0f766e', run: function () { go('apps'); } },
+  files: { n: 'Archivos', i: 'folder', c: '#b7791f', run: function () { go('files'); } },
+  cc: { n: 'Control', i: 'sliders', c: '#78BFB7', run: function () { controlCenter(); } },
   settings: { n: 'Ajustes', i: 'settings', c: '#3f4a5c', run: function () { go('settings'); } },
   search: { n: 'Buscar', i: 'search', c: '#334155', run: function () { go('search'); } },
   sources: { n: 'Fuentes', i: 'apps', c: '#0f766e', run: function () { openSource('sources'); } },
@@ -491,7 +497,7 @@ var STREAM = [
 ];
 function streamById(id) { for (var i = 0; i < STREAM.length; i++) if (STREAM[i].id === id) return STREAM[i]; return null; }
 /* emblema propio para cada plataforma: disco claro con la inicial en su color (no es el logotipo oficial) */
-function streamLetter(x) { return '<span class="em" style="color:' + x.c + '">' + esc(x.n.charAt(0)) + '</span>'; }
+function streamLetter(x) { return '<span class="em" style="background-color:' + x.c + '">' + esc(x.n.charAt(0)) + '</span>'; }
 function openStream(x) { addRecent({ k: 'st:' + x.id, t: x.n }); go('browser', { url: x.u }); }
 function streamDialog(x) {
   var key = 'st:' + x.id, inDock = S.dock.indexOf(key) >= 0;
@@ -690,7 +696,7 @@ function offsetIn(e, anc) { var y = 0; while (e && e !== anc) { y += e.offsetTop
 function reveal(e) {
   var t = closest(e, 'hs');
   if (t) {
-    var vp = t.parentNode, view = vp.clientWidth - 48 - 48, x = e.offsetLeft, w = e.offsetWidth, cur = t._x || 0;
+    var vp = t.parentNode, view = vp.clientWidth - 2 * t.offsetLeft, x = e.offsetLeft, w = e.offsetWidth, cur = t._x || 0;
     if (x < cur) cur = x; else if (x + w > cur + view) cur = x + w - view;
     cur = clamp(cur, 0, Math.max(0, t.scrollWidth - view));
     if (cur !== t._x) { t._x = cur; setTf(t, 'translateX(' + (-cur) + 'px)'); }
@@ -860,21 +866,27 @@ function shade(hex, f) {
   function m(v) { return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); }
   return 'rgb(' + m(r) + ',' + m(g) + ',' + m(b) + ')';
 }
-function logoBg(c) { return 'background-color:' + c + ';background-image:linear-gradient(135deg,' + shade(c, 0.32) + ' 0%,' + c + ' 52%,' + shade(c, -0.38) + ' 100%)'; }
+/* Lumen: superficie oscura apenas teñida con el color de la marca y el icono en un tono claro de ese color */
+function mixHex(c, d, f) {
+  function rgb(h) { var n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  var a = rgb(c), b = rgb(d);
+  return 'rgb(' + Math.round(a[0] * f + b[0] * (1 - f)) + ',' + Math.round(a[1] * f + b[1] * (1 - f)) + ',' + Math.round(a[2] * f + b[2] * (1 - f)) + ')';
+}
+function logoBg(c) { return /^#[0-9a-fA-F]{6}$/.test(c || '') ? 'background-color:' + mixHex(c, '#151D23', 0.1) + ';color:' + mixHex(c, '#F1F3EF', 0.5) : ''; }
 function appCard(key, extra) {
   var en = entry(key);
   if (!en) return '';
   var inner = en.ico ? '<img data-ico="' + esc(en.ico) + '" alt="">'
-    : '<span class="lg-ring"></span><span class="lg-ring r2"></span><span class="lg-em">' + en.art + '</span>' + (en.label ? '<span class="lg-nm">' + esc(en.name) + '</span>' : '');
+    : '<span class="lg-em">' + en.art + '</span>';
   return '<button class="f card c-app' + (en.ico ? '' : ' logo') + '" data-tint="' + (en.ico ? '1' : '0') + '" data-key="' + esc(key) + '" data-m="app" data-c="' + act(function () { en.run(); }) + '"' +
-    ' style="' + (en.ico ? 'background-color:' + (en.color || '#2a2f40') : logoBg(en.color || '#334155')) + '"><span class="mv" style="left:-36px">' + ic('back') + '</span>' + inner +
-    '<span class="mv" style="right:-36px">' + ic('fwd') + '</span>' + (extra || (en.label ? '' : '<span class="tl">' + esc(en.name) + '</span>')) + '</button>';
+    (en.ico ? '' : ' style="' + logoBg(en.color || '#6979F8') + '"') + '><span class="mv" style="left:-36px">' + ic('back') + '</span>' + inner +
+    '<span class="mv" style="right:-36px">' + ic('fwd') + '</span>' + (extra || '<span class="tl">' + esc(en.name) + '</span>') + '</button>';
 }
 function bigCard(opt) {
   var bg = opt.thumb ? ' data-thumb="' + esc(opt.thumb) + '"' : '';
   return '<button class="f card c-big" data-c="' + act(opt.run) + '"' + (opt.menu ? ' data-m="' + opt.menu + '" data-key="' + esc(opt.key) + '"' : '') +
-    ' style="background-color:' + (opt.color || '#1e2230') + '"><span class="pic"' + bg + (opt.img ? ' style="background-image:url(&quot;' + esc(opt.img) + '&quot;)"' : '') + '></span>' +
-    (opt.art ? '<span style="position:absolute;left:0;right:0;top:34px;display:flex;justify-content:center;color:#fff">' + opt.art + '</span>' : '') +
+    '><span class="pic"' + bg + (opt.img ? ' style="background-image:url(&quot;' + esc(opt.img) + '&quot;)"' : '') + '></span>' +
+    (opt.art ? '<span class="art">' + opt.art + '</span>' : '') +
     (opt.badge ? '<span class="badge">' + opt.badge + '</span>' : '') +
     '<span class="cap">' + esc(opt.title) + (opt.sub ? '<small>' + esc(opt.sub) + '</small>' : '') + '</span></button>';
 }
@@ -887,30 +899,20 @@ function riseIn(root) {
   });
   setTimeout(function () { all.forEach(function (c) { c.classList.remove('rise'); c.style.webkitAnimationDelay = c.style.animationDelay = ''; }); }, 1400);
 }
+/* names: true = apps con nombre debajo · 'fav' = estante de favoritos · 'chip' = fichas horizontales */
 function rowHtml(i, title, cards, sub, names) {
   if (!cards) return '';
-  return '<div class="row" data-i="' + i + '"><h3>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</h3>' +
-    '<div class="vp"' + (names ? ' style="height:150px"' : '') + '><div class="hs">' + cards + '</div>' + (names ? '<span class="appname"></span>' : '') + '</div></div>';
+  var kind = names === 'fav' ? ' r-fav' : names === 'chip' ? ' r-chip' : '';
+  if (kind) names = names === 'fav';
+  return '<div class="row' + kind + '" data-i="' + i + '"><h3>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</h3>' +
+    '<div class="vp"' + (names ? ' style="height:166px"' : '') + '><div class="hs">' + cards + '</div></div></div>';
 }
 function afterRows(root, rise) {
   bindCards(root);
   if (rise && S.anim && !S.lite && !S.fast) riseIn(root);
   loadIcons(root);
   loadThumbs(root);
-  // nombre de la app bajo la tarjeta seleccionada, como en las TV
-  $$('.c-app', root).forEach(function (c) {
-    var lab = $('.appname', c.parentNode.parentNode);
-    if (!lab) return;
-    c._onf = function () {
-      var en = entry(c.getAttribute('data-key'));
-      lab.textContent = en ? en.name : '';
-      lab.style.left = (48 + c.offsetLeft - (c.parentNode._x || 0)) + 'px';
-      lab.style.width = c.offsetWidth + 'px';
-      lab.style.textAlign = 'center';
-      lab.classList.add('on');
-    };
-    c._onb = function () { lab.classList.remove('on'); };
-  });
+  // Lumen: cada tarjeta de app lleva su nombre debajo (.tl), sin etiqueta flotante
 }
 
 /* =========================================================
@@ -951,26 +953,54 @@ function wlTime() {
   var d = new Date(), hh = d.getHours(), mm = pad2(d.getMinutes());
   return S.h24 ? pad2(hh) + ':' + mm : ((hh % 12) || 12) + ':' + mm;
 }
+/* Héroe Lumen: lo último que se abrió desde SmartLife (dato real de S.recents);
+   si no hay nada todavía, YouTube (SkyTube si está instalada). El fondo es una foto local solo si existe. */
+function heroPick() {
+  for (var i = 0; i < S.recents.length; i++) {
+    var r = S.recents[i];
+    if (r.k.indexOf('and:') === 0 && AMAP[r.k] && !isHidden(r.k)) { var a = AMAP[r.k]; return { kick: 'Continuar', t: a.label, d: 'Abierta ' + ago(r.ts), av: 'Instalada en esta TV', art: '<img data-ico="' + esc(a.pkg + '|' + a.cls) + '" alt="">', run: function () { launch(r.k); } }; }
+    if (r.k.indexOf('st:') === 0 && streamById(r.k.slice(3))) { var x = streamById(r.k.slice(3)); return { kick: 'Continuar', t: x.n, d: 'Abierta ' + ago(r.ts) + ' · ' + domain(x.u), web: 1, av: 'Web oficial', art: streamLetter(x), run: function () { openStream(x); } }; }
+    if (r.k === 'sys:elis') return { kick: 'Continuar', t: 'ElisWorld', d: 'Abierta ' + ago(r.ts), web: 1, av: 'Se abre en el navegador', art: ic('tv'), run: function () { SYS.elis.run(); } };
+    if (r.k.indexOf('web:') === 0) { var u = r.k.slice(4); return { kick: 'Continuar en la web', t: r.t || domain(u), d: domain(u) + ' · ' + ago(r.ts), web: 1, av: 'Página web', art: ic('browser'), run: function () { go('browser', { url: u }); } }; }
+    if (r.k.indexOf('file:') === 0) {
+      var p = r.k.slice(5), k = kindOf(p);
+      if (k === 'image' || k === 'video' || k === 'audio') return { kick: k === 'image' ? 'Tu última foto' : k === 'audio' ? 'Seguir escuchando' : 'Seguir viendo', t: baseName(p).replace(/\.[^.]+$/, ''), d: 'Abierto ' + ago(r.ts), av: 'En ' + (storageName(p) || 'este dispositivo'), art: ic(k), thumb: k === 'audio' ? null : p, run: function () { openPlayer([{ p: p, k: k, n: baseName(p) }], 0); } };
+    }
+  }
+  var sk = skyKey();
+  if (sk) return { kick: 'Para empezar', t: 'YouTube con SkyTube', d: 'Vídeos a pantalla completa, manejados con el mando.', av: 'Instalada en esta TV', art: '<img data-ico="' + esc(AMAP[sk].pkg + '|' + AMAP[sk].cls) + '" alt="">', run: function () { launch(sk); } };
+  var yt = streamById('youtube');
+  return { kick: 'Para empezar', t: 'YouTube para TV', d: yt.s, web: 1, av: 'Web oficial de YouTube', art: streamLetter(yt), run: function () { openStream(yt); } };
+}
 function buildHero() {
-  var el = PAGES.home.el, d = new Date(), hr = d.getHours();
-  var greet = hr < 6 ? 'Buenas noches' : hr < 13 ? 'Buenos días' : hr < 20 ? 'Buenas tardes' : 'Buenas noches';
+  var el = PAGES.home.el, h = heroPick();
   var qs = [
-    ['TV / Cable', 'tv', '#0e7490', function () { openSource('tv'); }],
-    ['YouTube', 'play', '#dc2626', function () { var k = skyKey(); if (k) launch(k); else openStream(streamById('youtube')); }],
-    ['ElisWorld', 'tv', '#0891b2', function () { SYS.elis.run(); }],
-    ['Navegador', 'browser', '#2563eb', function () { SYS.browser.run(); }]
+    ['TV / Cable', 'tv', function () { openSource('tv'); }],
+    ['YouTube', 'play', function () { var k = skyKey(); if (k) launch(k); else openStream(streamById('youtube')); }],
+    ['ElisWorld', 'tv', function () { SYS.elis.run(); }]
   ];
+  // fondo: foto local (nunca descargada) solo con miniaturas activadas y fuera del modo rendimiento
+  var photo = h.thumb || null;
+  if (!photo && MEDIA && S.thumbs && !S.fast) for (var i = 0; i < MEDIA.length; i++) if (MEDIA[i].k === 'image') { photo = MEDIA[i].p; break; }
+  if (!S.thumbs || S.fast) photo = null;
   var box = $('.hero', el);
-  box.innerHTML = '<div class="wl"><div class="wl-t"><div class="wl-g">' + greet + '</div><div class="wl-c">' + wlTime() + '</div>' +
-    '<div class="wl-d">' + DAYS[d.getDay()].charAt(0).toUpperCase() + DAYS[d.getDay()].slice(1) + ', ' + d.getDate() + ' de ' + MONTHS[d.getMonth()] + '</div></div><div class="wl-q">' +
-    qs.map(function (q, i) { return '<button class="f qa' + (i === 0 ? ' heroCta' : '') + '" data-c="' + act(q[3]) + '" style="' + logoBg(q[2]) + '">' + ic(q[1]) + '<span>' + q[0] + '</span></button>'; }).join('') +
-    '</div></div>';
+  // disponibilidad real: lo que depende de internet avisa si no hay conexión
+  var off = h.web && NET && NET.type === 'none';
+  box.className = 'hero' + (photo ? ' photo' : '');
+  box.innerHTML = (photo ? '<span class="hbg" data-thumb="' + esc(photo) + '"></span><span class="hscrim"></span>' : '<span class="hglow"></span><span class="hring r2"></span><span class="hring"></span>') +
+    '<span class="hart">' + h.art + '</span>' +
+    '<div class="hx"><div class="kick">' + esc(h.kick) + '</div><h2>' + esc(h.t) + '</h2><p>' + esc(h.d) + '</p>' +
+    '<div class="avail' + (off ? ' warn' : '') + '"><i></i>' + esc(off ? 'Sin conexión a internet' : h.av || '') + '</div></div>' +
+    '<div class="hacts"><button class="f btn pri heroCta" data-c="' + act(h.run) + '">' + ic('play') + '<span>Abrir</span></button>' +
+    qs.filter(function (q) { return h.t.indexOf(q[0]) < 0; }).map(function (q) { return '<button class="f btn" data-c="' + act(q[2]) + '">' + ic(q[1]) + '<span>' + q[0] + '</span></button>'; }).join('') + '</div>';
   bindCards(box);
+  loadIcons(box);
+  if (photo) loadThumbs(box);
   startHero();
 }
 function startHero() {
   clearInterval(heroTimer);
-  heroTimer = setInterval(function () { var c = $('.wl-c'); if (c && page === PAGES.home) c.textContent = wlTime(); }, 20000);
+  heroTimer = null; // 11.0 Lumen: la hora vive solo en el encabezado (tick)
 }
 function renderRows(keep) {
   var el = PAGES.home.el, box = $('.rows', el), keepKey = keep && F.cur && box.contains(F.cur) ? F.cur.getAttribute('data-key') : null;
@@ -978,12 +1008,13 @@ function renderRows(keep) {
   var html = '', i = 0;
   function add(title, cards, sub, names) { if (cards) html += rowHtml(i++, title, cards, sub, names); }
   if (homeTab === 'para') {
-    add('Entradas de la TV', INPUT_ROW.map(function (k) { return appCard('sys:' + k); }).join(''), 'Fuentes, TV por cable, HDMI y AV', true);
+    add('Favoritos', S.dock.filter(function (k) { return !isHidden(k); }).map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: mover y quitar', 'fav');
+    add('Recientes', recentCards(), 'Abiertas desde SmartLife');
+    add('Sistema', ['apps', 'media', 'browser', 'files', 'settings', 'cc'].map(function (k) { return appCard('sys:' + k); }).join(''), '', 'chip');
+    add('Entradas de la TV', INPUT_ROW.map(function (k) { return appCard('sys:' + k); }).join(''), 'Fuentes, TV por cable, HDMI y AV', 'chip');
     var sky = AAPPS.filter(function (a) { return a.pkg.indexOf('free.rm.skytube') === 0; }).map(function (a) { return appCard('and:' + a.pkg + '/' + a.cls); }).join('');
-    add('Ver y escuchar', appCard('sys:elis') + sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join('') + appCard('sys:media'), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
-    add('Recientes', recentCards());
-    add('Tus aplicaciones', S.dock.filter(function (k) { return !isHidden(k); }).map(function (k) { return appCard(k); }).join('') + (S.dock.indexOf('sys:apps') < 0 ? appCard('sys:apps') : ''), 'OK mantenido o Menú: opciones', true);
-    add('Favoritos de la web', S.bookmarks.map(webCard).join(''));
+    add('Ver y escuchar', appCard('sys:elis') + sky + STREAM.map(function (x) { return appCard('st:' + x.id); }).join(''), 'SkyTube, YouTube, Netflix, Disney+ y Crunchyroll', true);
+    add('Web', S.bookmarks.map(webCard).join(''), 'Tus favoritos');
     add('Fotos y vídeos', mediaCards(null, 14));
     add('Recomendadas en la Tienda', storeCards(10));
   } else if (homeTab === 'apps') {
@@ -999,45 +1030,53 @@ function renderRows(keep) {
     add('Música', mediaCards('audio', 20));
     add('Unidades', storages().map(drvCard).join(''));
   }
+  if (homeTab === 'para' && html) html += homeFoot();
   if (!html) html = '<div class="empty">' + (MEDIA === null && homeTab === 'media' ? 'Buscando fotos y vídeos…' : 'Aquí aparecerá contenido cuando uses la TV.') + '</div>';
   box.innerHTML = html;
   afterRows(box, !keep);
   if (keepKey) { var c = $('[data-key="' + keepKey + '"]', box); if (c) setFocus(c); }
+}
+/* LumenFooter: versión real, televisor real (si Android lo da) y atajos del mando */
+function homeFoot() {
+  var x = J(call('getSysInfo')) || {};
+  var dev = x.model ? esc(((x.maker || '') + ' ' + x.model).replace(/^\s+/, '')) + (x.android ? ' · Android ' + esc(x.android) : '') : '';
+  return '<div class="foot"><span><b>SmartLife OS ' + esc(String(x.appVer || '11.0').replace(/\s*Lumen$/, '')) + '</b> · Lumen Edition' + (dev ? ' · ' + dev : '') + '</span><span class="grow"></span>' +
+    '<kbd>OK</kbd>abrir<kbd>Menú</kbd>opciones<kbd>Atrás</kbd>volver</div>';
 }
 function recentCards() {
   return S.recents.map(function (r) {
     if (r.k.indexOf('and:') === 0) {
       var a = AMAP[r.k];
       if (!a) return '';
-      return bigCard({ title: a.label, sub: ago(r.ts), color: '#1e2230', art: '<span class="card c-app" data-tint="1" style="width:84px;height:84px;border-radius:22px;background:#2a2f40;margin:0"><img data-ico="' + esc(a.pkg + '|' + a.cls) + '" alt="" style="width:56px;height:56px"></span>',
+      return bigCard({ title: a.label, sub: ago(r.ts), art: '<img data-ico="' + esc(a.pkg + '|' + a.cls) + '" alt="">',
         badge: ic('apps') + 'App', run: function () { launch(r.k); }, menu: 'recent', key: r.k });
     }
     if (r.k.indexOf('st:') === 0) {
       var sx = streamById(r.k.slice(3));
       if (!sx) return '';
-      return bigCard({ title: sx.n, sub: ago(r.ts), color: sx.c, art: streamLetter(sx), badge: ic('play') + 'Streaming', run: function () { openStream(sx); }, menu: 'recent', key: r.k });
+      return bigCard({ title: sx.n, sub: ago(r.ts), art: streamLetter(sx), badge: ic('play') + 'Streaming', run: function () { openStream(sx); }, menu: 'recent', key: r.k });
     }
     if (r.k.indexOf('web:') === 0) {
-      return bigCard({ title: r.t || domain(r.k.slice(4)), sub: domain(r.k.slice(4)) + ' · ' + ago(r.ts), color: tintOf(domain(r.k.slice(4))), art: '<b style="font-size:44px;font-weight:300">' + esc(domain(r.k.slice(4)).charAt(0).toUpperCase()) + '</b>',
+      return bigCard({ title: r.t || domain(r.k.slice(4)), sub: domain(r.k.slice(4)) + ' · ' + ago(r.ts), art: ic('browser'),
         badge: ic('browser') + 'Web', run: function () { go('browser', { url: r.k.slice(4) }); }, menu: 'recent', key: r.k });
     }
     if (r.k.indexOf('file:') === 0) {
       var p = r.k.slice(5), k = kindOf(p);
-      return bigCard({ title: baseName(p), sub: ago(r.ts), thumb: k === 'audio' ? null : p, color: '#20263a', art: k === 'audio' ? ic('audio') : '', badge: ic(k === 'image' ? 'image' : k === 'audio' ? 'audio' : 'video') + (k === 'image' ? 'Foto' : k === 'audio' ? 'Música' : 'Vídeo'),
+      return bigCard({ title: baseName(p), sub: ago(r.ts), thumb: k === 'audio' ? null : p, art: k === 'audio' ? ic('audio') : '', badge: ic(k === 'image' ? 'image' : k === 'audio' ? 'audio' : 'video') + (k === 'image' ? 'Foto' : k === 'audio' ? 'Música' : 'Vídeo'),
         run: function () { openPlayer([{ p: p, k: k, n: baseName(p) }], 0); }, menu: 'recent', key: r.k });
     }
     return '';
   }).join('');
 }
 function webCard(b) {
-  return '<button class="f card c-web" data-m="bm" data-key="' + esc(b.u) + '" style="background-color:' + tintOf(domain(b.u)) + '" data-c="' + act(function () { go('browser', { url: b.u }); }) + '">' +
-    '<b>' + esc(domain(b.u).charAt(0).toUpperCase()) + '</b><span>' + esc(b.t) + '</span></button>';
+  return '<button class="f card c-web" data-m="bm" data-key="' + esc(b.u) + '" data-c="' + act(function () { go('browser', { url: b.u }); }) + '">' +
+    '<b>' + esc(domain(b.u).charAt(0).toUpperCase()) + '</b><span>' + esc(b.t) + '</span><small>' + esc(domain(b.u)) + '</small></button>';
 }
 function mediaCards(kind, max) {
   if (!MEDIA) return '';
   var l = MEDIA.filter(function (m) { return !kind || m.k === kind; }).slice(0, max);
   return l.map(function (m, i) {
-    return bigCard({ title: m.n.replace(/\.[^.]+$/, ''), sub: storageName(m.p), thumb: m.k === 'audio' ? null : m.p, color: m.k === 'audio' ? tintOf(m.n) : '#20263a', art: m.k === 'audio' ? ic('audio') : '',
+    return bigCard({ title: m.n.replace(/\.[^.]+$/, ''), sub: storageName(m.p), thumb: m.k === 'audio' ? null : m.p, art: m.k === 'audio' ? ic('audio') : '',
       badge: ic(m.k) + (m.k === 'image' ? 'Foto' : m.k === 'audio' ? 'Música' : 'Vídeo'), run: function () { openPlayer(l, i); } });
   }).join('');
 }
@@ -1046,6 +1085,16 @@ function drvCard(d) {
   return '<button class="f card c-drv" data-c="' + act(function () { go('files', { path: d.path }); }) + '">' + ic(d.type === 'usb' ? 'usb' : 'drive') +
     '<b>' + esc(d.name) + '</b><div class="bar"><div style="width:' + used + '%"></div></div><small>' + fmtSize(d.free) + ' libres de ' + fmtSize(d.total) + '</small></button>';
 }
+/* ubicación actual: «Memoria interna › DCIM › Camera» (solo las 3 últimas carpetas) */
+function fxCrumb(p) {
+  var root = null;
+  storages().forEach(function (d) { if (p.indexOf(d.path) === 0 && (!root || d.path.length > root.path.length)) root = d; });
+  var rest = root ? p.slice(root.path.length) : p, parts = rest.split('/').filter(function (x) { return x; });
+  var head = root ? (root.type === 'usb' ? 'USB' : root.type === 'sd' ? 'Tarjeta SD' : 'Memoria interna') : '';
+  if (parts.length > 3) { parts = parts.slice(-3); parts.unshift('…'); }
+  return (head ? '<small>' + esc(head) + '</small>' : '') + esc(parts.join(' › ') || (head ? '' : p));
+}
+function fxDate(t) { var d = new Date(t); return isFinite(d.getTime()) ? d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() : ''; }
 function storageName(p) { var s = storages(), n = ''; s.forEach(function (d) { if (p.indexOf(d.path) === 0) n = d.type === 'usb' ? 'USB' : d.type === 'sd' ? 'Tarjeta SD' : 'Memoria interna'; }); return n; }
 function storeCards(max) {
   if (!STORE || !STORE.apps.length) return '';
@@ -1161,7 +1210,7 @@ function dialog(html, btns, onClose) {
   closePop();
   var m = $('#modal');
   m.innerHTML = '<div class="dlg">' + html + '<div class="acts"></div></div>';
-  m._inst = null; m._dlg = null;
+  m._inst = null; m._dlg = null; m.className = '';
   var box = $('.acts', m);
   btns.forEach(function (b) {
     var e = h('button', 'f btn sm' + (b.pri ? ' pri' : ''), (b.i ? ic(b.i) : '') + '<span>' + esc(b.l) + '</span>');
@@ -1412,7 +1461,7 @@ PAGES.store = {
       ids.forEach(function (id) {
         var d = DL[id];
         html += '<div class="dl">' + ic(d.state === 'done' ? 'check' : d.state === 'error' ? 'info' : 'download') + '<span class="tx"><b>' + esc(d.name) + '</b>' +
-          (d.state === 'progress' ? '<div class="bar"><div style="width:' + d.pct + '%"></div></div>' : '<span style="color:#9aa1b5">' + esc(d.state === 'done' ? 'Descargada · lista para instalar' : (d.msg || 'Error')) + '</span>') + '</span>' +
+          (d.state === 'progress' ? '<div class="bar"><div style="width:' + d.pct + '%"></div></div>' : '<span style="color:#9AA7BD">' + esc(d.state === 'done' ? 'Descargada · lista para instalar' : (d.msg || 'Error')) + '</span>') + '</span>' +
           (d.state === 'progress' ? '<button class="f btn sm" data-key="' + esc(id) + '" data-c="' + act(function () { call('cancelDownload', id); }) + '">Cancelar</button>'
             : d.state === 'done' ? '<button class="f btn sm pri" data-key="' + esc(id) + '" data-c="' + act(function () { call('installApk', d.path); }) + '">Instalar</button>' : '') + '</div>';
       });
@@ -1510,8 +1559,8 @@ PAGES.media = {
           var siblings = items.filter(function (x) { return !x.d && kindOf(x.n) !== 'file'; }).map(function (x) { return { p: join(filesPath, x.n), k: kindOf(x.n), n: x.n }; });
           html += '<div style="padding:0 48px 60px">' + (items.length ? items.map(function (x) {
             var k = x.d ? 'folder' : kindOf(x.n), p = join(filesPath, x.n);
-            return '<button class="f srow" style="width:100%;min-height:58px" data-key="' + esc(p) + '" data-c="' + act(function () { openPath(p, x.d, siblings); }) + '"><span class="l" style="display:flex;align-items:center">' + ic(k === 'file' || k === 'text' ? 'file' : k) +
-              '<b style="margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.n) + '</b></span><span class="r" style="color:#9aa1b5">' + (x.d ? '' : fmtSize(x.s)) + '</span></button>';
+            return '<button class="f srow" style="width:100%;min-height:58px" data-key="' + esc(p) + '" data-c="' + act(function () { openPath(p, x.d, siblings); }) + '"><span class="l" style="display:flex;align-items:center">' + ic(k === 'file' || k === 'text' ? 'file' : k, 't-' + k) +
+              '<b style="margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.n) + '</b></span><span class="r" style="color:#9AA7BD">' + (x.d ? '' : fmtSize(x.s)) + '</span></button>';
           }).join('') : '<div class="empty">Carpeta vacía.</div>') + '</div>';
         }
       }
@@ -1519,7 +1568,7 @@ PAGES.media = {
     else {
       var l = MEDIA.filter(function (m) { return m.k === mediaTab; });
       html = l.length ? '<div class="grid">' + l.map(function (m, i) {
-        return bigCard({ title: m.n.replace(/\.[^.]+$/, ''), sub: storageName(m.p) + ' · ' + fmtSize(m.s), thumb: m.k === 'audio' ? null : m.p, color: m.k === 'audio' ? tintOf(m.n) : '#20263a', art: m.k === 'audio' ? ic('audio') : '', run: function () { openPlayer(l, i); } });
+        return bigCard({ title: m.n.replace(/\.[^.]+$/, ''), sub: storageName(m.p) + ' · ' + fmtSize(m.s), thumb: m.k === 'audio' ? null : m.p, art: m.k === 'audio' ? ic('audio') : '', run: function () { openPlayer(l, i); } });
       }).join('') + '</div>' : '<div class="empty">No se encontraron archivos. Conecta un USB y pulsa «Buscar de nuevo».</div>';
     }
     box.innerHTML = html;
@@ -1576,7 +1625,7 @@ PAGES.files = {
     else {
       var r = J(call('listDir', FX.path)) || { ok: false };
       var SL_ = { name: 'Nombre', date: 'Fecha', size: 'Tamaño' };
-      html = '<div class="note" style="margin:0 0 12px">' + ic('folder') + '<span class="grow">' + esc(FX.path) + '</span>' +
+      html = '<div class="note" style="margin:0 0 12px">' + ic('folder') + '<span class="grow fx-path">' + fxCrumb(FX.path) + '</span>' +
         '<button class="f btn sm" data-a="sort">' + ic('sort') + '<span>' + SL_[S.fxSort] + '</span></button><button class="f btn sm" data-a="refresh">' + ic('reload') + '<span>Actualizar</span></button>' +
         '<button class="f btn sm" data-a="up">' + ic('back') + '<span>Subir</span></button></div>';
       if (!r.ok) html += '<div class="empty">' + esc(r.error || 'No se puede abrir esta carpeta.') + '</div>';
@@ -1587,8 +1636,8 @@ PAGES.files = {
         html += items.map(function (x) {
           var k = x.d ? 'folder' : kindOf(x.n), p = join(FX.path, x.n);
           return '<button class="f srow fx-it" style="width:100%;min-height:58px" data-m="file" data-key="' + esc(p) + '" data-d="' + (x.d ? 1 : 0) + '" data-s="' + x.s + '" data-t="' + x.m + '" data-c="' + act(function () { if (x.d) { FX.path = p; PAGES.files.render(); focusScope($('.fx-it', PAGES.files.el)); } else openPath(p, false, sib); }) + '">' +
-            '<span class="l" style="display:flex;align-items:center">' + ic(k === 'file' || k === 'text' ? 'file' : k) + '<b style="margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.n) + '</b></span>' +
-            '<span class="r" style="color:#9aa1b5">' + (x.d ? 'Carpeta' : fmtSize(x.s)) + '</span></button>';
+            '<span class="l" style="display:flex;align-items:center">' + ic(k === 'file' || k === 'text' ? 'file' : k, 't-' + k) + '<b style="margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.n) + '</b></span>' +
+            '<span class="r">' + (x.d ? 'Carpeta' : fmtSize(x.s)) + (x.m ? ' · ' + fxDate(x.m) : '') + '</span></button>';
         }).join('');
       }
     }
@@ -1639,6 +1688,16 @@ function fileDelete(el) {
 }
 
 /* ---------- reproductor y visor a pantalla completa ---------- */
+var volTimer = null;
+function volInd() {
+  var vi = $('#player .volind');
+  if (!vi) { toast('Volumen ' + VOL.cur + ' / ' + VOL.max, 'vol'); return; }
+  $('.mbar span', vi).style.width = (VOL.max ? Math.round(VOL.cur / VOL.max * 100) : 0) + '%';
+  $('b', vi).textContent = String(VOL.cur);
+  vi.classList.add('on');
+  clearTimeout(volTimer);
+  volTimer = setTimeout(function () { vi.classList.remove('on'); }, 1800);
+}
 var PL = null, osdTimer = null;
 function openPlayer(list, i) {
   if (!list || !list.length) return;
@@ -1650,7 +1709,8 @@ function openPlayer(list, i) {
     '<button class="f ib" data-a="prev">' + ic('prev') + '</button><button class="f ib" data-a="rew">' + ic('rew') + '</button>' +
     '<button class="f ib big" data-a="toggle">' + ic('pause') + '</button><button class="f ib" data-a="ffw">' + ic('ffw') + '</button>' +
     '<button class="f ib" data-a="next">' + ic('next') + '</button><span class="sep"></span><button class="f ib" data-a="vdn">' + ic('minus') + '</button><button class="f ib" data-a="vup">' + ic('vol') + '</button>' +
-    '<button class="f ib" data-a="info">' + ic('info') + '</button><button class="f ib" data-a="close">' + ic('close') + '</button></div></div>';
+    '<button class="f ib" data-a="info">' + ic('info') + '</button><button class="f ib" data-a="close">' + ic('close') + '</button></div></div>' +
+    '<div class="volind">' + ic('vol') + '<span class="mbar"><span></span></span><b></b></div>';
   p.hidden = false;
   playerOpen = true;
   $('#os').classList.add('still');
@@ -1708,7 +1768,7 @@ function plCmd(a) {
   if (a === 'close') closePlayer();
   else if (a === 'prev') { if (PL.i > 0) { PL.i--; plLoad(); } }
   else if (a === 'next') { if (PL.i < PL.list.length - 1) { PL.i++; plLoad(); } }
-  else if (a === 'vdn' || a === 'vup') { changeVol(a === 'vup' ? 1 : -1); toast('Volumen ' + VOL.cur + ' / ' + VOL.max, 'vol'); }
+  else if (a === 'vdn' || a === 'vup') { changeVol(a === 'vup' ? 1 : -1); volInd(); }
   else if (a === 'info') plInfo();
   else if (a === 'rew') { if (v.duration) v.currentTime = Math.max(0, v.currentTime - 10); }
   else if (a === 'ffw') { if (v.duration) v.currentTime = Math.min(v.duration - 1, v.currentTime + 10); }
@@ -1834,7 +1894,7 @@ function brStart() {
   v.innerHTML = '<div class="bigsearch"><input class="f field" data-a="big" placeholder="¿Qué quieres buscar?" spellcheck="false"></div>' +
     rowHtml(i++, 'Favoritos', S.bookmarks.map(webCard).join('') || '') +
     rowHtml(i++, 'Historial', S.history.slice(0, 16).map(function (x) {
-      return '<button class="f card c-web" data-c="' + act(function () { brOpen(x.u); }) + '" style="background-color:#1e2230"><b style="font-size:22px">' + esc(x.t || domain(x.u)) + '</b><span>' + esc(domain(x.u)) + ' · ' + ago(x.ts) + '</span></button>';
+      return '<button class="f card c-web" data-c="' + act(function () { brOpen(x.u); }) + '"><b>' + esc(domain(x.u).charAt(0).toUpperCase()) + '</b><span>' + esc(x.t || domain(x.u)) + '</span><small>' + esc(domain(x.u)) + ' · ' + ago(x.ts) + '</small></button>';
     }).join(''));
   afterRows(v);
   $('[data-a="big"]', v)._enter = function (val) { brOpen(val); };
@@ -1898,10 +1958,12 @@ PAGES.search = {
 /* =========================================================
    Ajustes
    ========================================================= */
-var ACCENTS = [['#5b8cff', 'Azul'], ['#8b5cf6', 'Violeta'], ['#f472b6', 'Rosa'], ['#fb7185', 'Coral'], ['#f59e0b', 'Ámbar'], ['#22c55e', 'Verde']];
+var ACCENTS = [['#78BFB7', 'Verde agua Lumen'], ['#E6B879', 'Ámbar'], ['#9DB8D9', 'Azul niebla'], ['#C7A6D9', 'Lavanda'], ['#D9A39B', 'Arcilla'], ['#B8C2BF', 'Piedra']];
 var SEC = [['look', 'Apariencia', 'palette'], ['apps', 'Aplicaciones', 'apps'], ['nav', 'Navegación', 'move'], ['perf', 'Rendimiento', 'bolt'],
-  ['mm', 'Multimedia', 'media'], ['browser', 'Navegador', 'browser'], ['sys', 'Sistema', 'settings'], ['info', 'Información', 'info']];
-var THEMES = [['amanecer', 'Amanecer'], ['noche', 'Noche'], ['solido', 'Sólido']];
+  ['mm', 'Multimedia', 'media'], ['stor', 'Almacenamiento', 'drive'], ['sys', 'Sistema', 'settings'], ['info', 'Información', 'info']];
+var SEC_D = { look: 'Fondo, color de acento, tamaño y reloj.', apps: 'Apps instaladas, favoritas, ocultas y apps incluidas.', nav: 'Mando a distancia, pantalla al encender y navegador web.',
+  perf: 'Modo rendimiento, animaciones y memoria.', mm: 'Fotos, vídeos, música y reproducción.', stor: 'Memoria interna, USB y tarjetas: espacio real.', sys: 'Red, diagnóstico y opciones de Android.', info: 'Versión, dispositivo y licencias.' };
+var THEMES = [['lumen', 'Lumen'], ['noche', 'Noche'], ['solido', 'Sólido']];
 var STARTS = [['home', 'Inicio'], ['apps', 'Apps'], ['media', 'Galería'], ['browser', 'Web']];
 function shd(t) { return '<h4 class="shd">' + esc(t) + '</h4>'; }
 function segOf(list, cur, pre) { return '<span class="seg">' + list.map(function (x) { return '<button class="f btn sm' + (cur === x[0] ? ' on' : '') + '" data-a="' + pre + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</span>'; }
@@ -1932,9 +1994,11 @@ function tgl(a, on) { return '<button class="f tg' + (on ? ' on' : '') + '" data
 function bt(a, l, i, pri) { return '<button class="f btn sm' + (pri ? ' pri' : '') + '" data-a="' + a + '">' + (i ? ic(i) : '') + '<span>' + l + '</span></button>'; }
 function seRender(keepA) {
   var el = PAGES.settings.el, v = $('.se-main .vs', el), html = '';
+  if (secCur === 'browser') secCur = 'nav'; // 11.0 Lumen: el navegador está dentro de Navegación
   $$('.sn', el).forEach(function (b) { b.classList.toggle('cur', b.getAttribute('data-s') === secCur); });
+  SEC.forEach(function (x) { if (x[0] === secCur) html += '<div class="se-hd"><h2>' + esc(x[1]) + '</h2><p>' + esc(SEC_D[x[0]] || '') + '</p></div>'; });
   if (secCur === 'look') {
-    html += srow('Fondo', 'Amanecer: colores suaves. Noche: más oscuro. Sólido: sin degradados (el más ligero).', segOf(THEMES, S.theme, 'th:')) +
+    html += srow('Fondo', 'Lumen: grafito con una luz suave. Noche: casi negro. Sólido: sin degradados (el más ligero).', segOf(THEMES, S.theme, 'th:')) +
       srow('Color de acento', 'Se usa en indicadores y barras de progreso.', ACCENTS.map(function (c) { return '<button class="f sw' + (S.accent === c[0] ? ' on' : '') + '" data-a="ac:' + c[0] + '" title="' + c[1] + '" style="background:' + c[0] + '"></button>'; }).join(''));
     var sc = '';
     [0.9, 1, 1.1, 1.2].forEach(function (x) { sc += '<button class="f btn sm' + (S.scale === x ? ' on' : '') + '" data-a="sc:' + x + '">' + Math.round(x * 100) + '%</button>'; });
@@ -1980,7 +2044,9 @@ function seRender(keepA) {
       srow('Buscar fotos, vídeos y música', MEDIA ? MEDIA.length + ' archivos encontrados.' : 'Buscando…', bt('rescan', 'Buscar de nuevo', 'reload')) +
       srow('YouTube en modo TV', 'YouTube se abre en su versión para televisores, manejable con el mando. Menú: volver a SmartLife.', ic('check')) +
       srow('Probar Netflix y Disney+', 'Comprueba en esta TV formato, códec, MSE, EME y Widevine por separado.', bt('drmtest', 'Probar ahora', 'play', true));
-  } else if (secCur === 'browser') {
+  }
+  if (secCur === 'nav') {
+    html += shd('Navegador web');
     var tz = '';
     [90, 100, 125, 150].forEach(function (x) { tz += '<button class="f btn sm' + (S.br.text === x ? ' on' : '') + '" data-a="tz:' + x + '">' + x + '%</button>'; });
     html += srow('Navegador predeterminado', hasFirefox() ? 'Firefox muestra mucho mejor las webs modernas. YouTube sigue abriéndose en su versión para TV.' : 'Instala Firefox para ver mejor las webs modernas.',
@@ -2006,12 +2072,20 @@ function seRender(keepA) {
       srow('Monitor del sistema', 'Datos reales de la TV y de SmartLife.', bt('monitor', 'Abrir', 'gauge')) +
       shd('Android') +
       srow('Fecha y hora', 'Se ajusta desde Android.', bt('date', 'Abrir', 'android')) +
-      srow('Almacenamiento', 'Espacio usado por apps y archivos (Android).', bt('storage', 'Abrir', 'drive')) +
       srow('Ajustes de Android', 'Todas las opciones del sistema original.', bt('android', 'Abrir', 'android')) +
       shd('SmartLife') +
       srow('Reiniciar la interfaz', 'Recarga SmartLife OS sin apagar la TV.', bt('reload', 'Reiniciar', 'reload')) +
       srow('Copia de seguridad de las preferencias', 'Se guarda sola antes de cada cambio. Úsala si algo se configuró mal.', bt('restorebak', 'Restaurar copia', 'history')) +
       srow('Restablecer SmartLife OS', 'Borra preferencias, favoritos e historial. Tus apps y archivos no se tocan.', bt('factory', 'Restablecer', 'restart'));
+  } else if (secCur === 'stor') {
+    var sx = J(call('getSysInfo')) || {}, drv = storages(true);
+    html += shd('Unidades') + (drv.length ? drv.map(function (d) {
+      return srow(esc(d.name), d.total ? fmtSize(d.free) + ' libres de ' + fmtSize(d.total) + pctBar(d.total - d.free, d.total) : 'No disponible', bt('fx:' + d.path, 'Abrir', 'folder'));
+    }).join('') : srow('Unidades', 'No disponible', '')) +
+      shd('Sistema') +
+      srow('Memoria del sistema (apps)', sx.dataTotal ? fmtSize(sx.dataFree) + ' libres de ' + fmtSize(sx.dataTotal) + pctBar(sx.dataTotal - sx.dataFree, sx.dataTotal) : 'No disponible', '') +
+      srow('Caché de iconos y miniaturas', na(sx.cache, fmtSize) + ' · máximo 20 MB (se recorta sola).', bt('freemem', 'Liberar', 'bolt')) +
+      srow('Almacenamiento de Android', 'Espacio usado por cada app, borrar datos y cachés.', bt('storage', 'Abrir', 'android'));
   } else if (secCur === 'info') {
     var x = J(call('getSysInfo')) || {};
     html += srow('SmartLife OS', 'Versión ' + na(x.appVer) + ' · lanzador para Android 4.4', '') +
@@ -2024,7 +2098,6 @@ function seRender(keepA) {
       srow('Más detalles', 'RAM, almacenamiento y estado en tiempo real.', bt('monitor', 'Monitor del sistema', 'gauge'));
   }
   v.innerHTML = html;
-  v._y = 0; setTf(v, 'translateY(0)');  v.innerHTML = html;
   v._y = 0; setTf(v, 'translateY(0)');
   $$('[data-a]', v).forEach(function (b) { b.onclick = function () { seAct(b.getAttribute('data-a')); }; });
   var rp = $('[data-a="repo"]', v);
@@ -2094,6 +2167,7 @@ function seAct(a) {
   else if (a === 'monitor') { go('monitor'); return; }
   else if (a === 'errors') { go('errors'); return; }
   else if (a === 'storage') call('openSettings', 'storage');
+  else if (a.indexOf('fx:') === 0) { go('files', { path: a.slice(3) }); return; }
   else if (a === 'rescan') { MEDIA = null; call('findMedia'); toast('Buscando fotos y vídeos…', 'reload'); }
   else if (a === 'appsfav' || a === 'appshid') { appsSort = a === 'appsfav' ? 'fav' : 'hidden'; go('apps'); return; }
   else if (a === 'ffopen') { openFirefox(''); return; }
@@ -2151,30 +2225,41 @@ function controlCenter() {
   updateNet(); updateVol();
   var x = J(call('getSysInfo')) || {}, st = storages(), inner = null;
   st.forEach(function (d) { if (d.type === 'internal' && !inner) inner = d; });
-  var m = dialog('<div class="cc"><h3>' + ic('sliders') + ' Centro de control</h3>' +
-    '<div class="ccg">' +
-    '<div class="ccb"><h5>Conectividad</h5><p class="ccn">' + esc(netText(NET)) + '</p><button class="f btn sm" data-x="wifi">' + ic('browser') + '<span>Wi‑Fi</span></button><button class="f btn sm" data-x="net">' + ic('android') + '<span>Red</span></button></div>' +
-    '<div class="ccb"><h5>Sonido</h5><p class="ccv">Volumen ' + VOL.cur + ' / ' + VOL.max + '</p><button class="f ib" data-x="v-">' + ic('minus') + '</button><button class="f ib" data-x="v+">' + ic('plus') + '</button><button class="f btn sm" data-x="sound">' + ic('vol') + '<span>Sonido</span></button></div>' +
-    '<div class="ccb"><h5>Rendimiento</h5><p class="ccr">RAM libre: ' + (x.ramAvail ? fmtSize(x.ramAvail) : 'No disponible') + (x.ramTotal ? pctBar(x.ramTotal - x.ramAvail, x.ramTotal) : '') + '</p>' +
-      '<p>Almacenamiento: ' + (inner ? fmtSize(inner.free) + ' libres' : 'No disponible') + '</p>' +
-      '<button class="f btn sm' + (S.fast ? ' on' : '') + '" data-x="fast">' + ic('bolt') + '<span>Modo rendimiento: ' + (S.fast ? 'sí' : 'no') + '</span></button><button class="f btn sm" data-x="free">' + ic('bolt') + '<span>Liberar memoria</span></button></div>' +
-    '<div class="ccb"><h5>Sistema</h5><button class="f btn sm" data-x="settings">' + ic('settings') + '<span>Ajustes</span></button><button class="f btn sm" data-x="android">' + ic('android') + '<span>Android</span></button>' +
-      '<button class="f btn sm" data-x="monitor">' + ic('gauge') + '<span>Monitor</span></button><button class="f btn sm" data-x="errors">' + ic('alert') + '<span>Errores (' + na(x.diag) + ')</span></button>' +
-      '<button class="f btn sm" data-x="storage">' + ic('drive') + '<span>Almacenamiento</span></button><button class="f btn sm" data-x="reload">' + ic('reload') + '<span>Reiniciar interfaz</span></button></div>' +
-    '</div></div>', [{ l: 'Cerrar', i: 'close' }]);
+  var d = new Date(), on = NET.type !== 'none', ramLow = x.ramAvail && x.ramTotal && x.ramAvail / x.ramTotal < 0.15;
+  var dev = x.model ? esc(((x.maker || '') + ' ' + x.model).replace(/^\s+/, '')) : 'Televisor';
+  var m = dialog('<div class="cc">' +
+    '<div class="cch"><div class="ct"><small>Centro de control</small><b>' + esc($('#clock').textContent) + '</b><span>' + esc(dateText(d)) + '</span>' +
+      '<em>' + dev + (x.android ? ' · Android ' + esc(x.android) : '') + ' · ' + (x.diag ? x.diag + (x.diag === 1 ? ' aviso' : ' avisos') + ' en el registro' : 'sin avisos en el registro') + '</em></div>' +
+      '<button class="f ib" data-x="close">' + ic('close') + '</button></div>' +
+    '<div class="ccb"><h5>' + ic(NET.type === 'none' ? 'netoff' : NET.type === 'wifi' ? 'link' : 'ethernet') + 'Conectividad<span class="st"><span class="dot' + (on ? '' : ' off') + '"></span><span class="ccn">' + esc(netText(NET)) + '</span></span></h5>' +
+      '<div class="line"><button class="f btn sm" data-x="wifi">' + ic('browser') + '<span>Redes Wi‑Fi</span></button><button class="f btn sm" data-x="net">' + ic('android') + '<span>Opciones de red</span></button></div></div>' +
+    '<div class="ccb"><h5>' + ic('vol') + 'Sonido</h5><div class="line"><div class="ccvol"><button class="f ib" data-x="v-">' + ic('minus') + '</button>' + pctBar(VOL.cur, VOL.max || 1) +
+      '<button class="f ib" data-x="v+">' + ic('plus') + '</button><span class="ccv">' + VOL.cur + ' / ' + VOL.max + '</span></div><button class="f btn sm" data-x="sound" style="margin:0 0 0 14px">' + ic('settings') + '<span>Sonido</span></button></div></div>' +
+    '<div class="ccb"><h5>' + ic('gauge') + 'Sistema<span class="st"><span class="dot' + (ramLow ? ' warn' : '') + '"></span>' + (ramLow ? 'Poca memoria libre' : 'Funcionando bien') + '</span></h5>' +
+      '<div class="meters"><div class="ccr">Memoria <b>' + (x.ramAvail ? fmtSize(x.ramAvail) + ' libres' : 'No disponible') + '</b>' + (x.ramTotal ? pctBar(x.ramTotal - x.ramAvail, x.ramTotal) : '') + '</div>' +
+      '<div>Almacenamiento <b>' + (inner ? fmtSize(inner.free) + ' libres' : 'No disponible') + '</b>' + (inner && inner.total ? pctBar(inner.total - inner.free, inner.total) : '') + '</div></div>' +
+      '<div class="line"><button class="f btn sm' + (S.fast ? ' on' : '') + '" data-x="fast">' + ic('bolt') + '<span>Modo rendimiento: ' + (S.fast ? 'sí' : 'no') + '</span></button><button class="f btn sm" data-x="free">' + ic('bolt') + '<span>Liberar memoria</span></button></div></div>' +
+    '<div class="ccb"><h5>' + ic('apps') + 'Accesos</h5><div class="line grid2">' +
+      '<button class="f btn sm" data-x="settings">' + ic('settings') + '<span>Ajustes</span></button><button class="f btn sm" data-x="monitor">' + ic('gauge') + '<span>Monitor</span></button><button class="f btn sm" data-x="diag">' + ic('check') + '<span>Diagnóstico</span></button>' +
+      '<button class="f btn sm" data-x="info">' + ic('info') + '<span>Información</span></button><button class="f btn sm" data-x="errors">' + ic('alert') + '<span>Errores (' + na(x.diag) + ')</span></button>' +
+      '<button class="f btn sm" data-x="android">' + ic('android') + '<span>Android</span></button><button class="f btn sm" data-x="reload">' + ic('reload') + '<span>Reiniciar interfaz</span></button></div></div>' +
+    '</div>', []);
   $$('[data-x]', m).forEach(function (b) {
     b.onclick = function () {
       var a = b.getAttribute('data-x');
-      if (a === 'v-' || a === 'v+') { changeVol(a === 'v+' ? 1 : -1); $('.ccv', m).textContent = 'Volumen ' + VOL.cur + ' / ' + VOL.max; return; }
+      if (a === 'v-' || a === 'v+') { changeVol(a === 'v+' ? 1 : -1); $('.ccv', m).textContent = VOL.cur + ' / ' + VOL.max; var vb = $('.ccvol .mbar span', m); if (vb) vb.style.width = (VOL.max ? Math.round(VOL.cur / VOL.max * 100) : 0) + '%'; return; }
       if (a === 'fast') { S.fast = !S.fast; saveS(); applyLook(); homeDirty = true; b.classList.toggle('on', S.fast); $('span', b).textContent = 'Modo rendimiento: ' + (S.fast ? 'sí' : 'no'); return; }
-      if (a === 'free') { var r = freeMem(); if (r.ramAvail) $('.ccr', m).innerHTML = 'RAM libre: ' + fmtSize(r.ramAvail) + pctBar(r.ramTotal - r.ramAvail, r.ramTotal); return; }
+      if (a === 'free') { var r = freeMem(); if (r.ramAvail) $('.ccr', m).innerHTML = 'Memoria <b>' + fmtSize(r.ramAvail) + ' libres</b>' + pctBar(r.ramTotal - r.ramAvail, r.ramTotal); return; }
       closeModal();
       if (a === 'wifi' || a === 'net' || a === 'sound' || a === 'android' || a === 'storage') call('openSettings', a === 'android' ? 'main' : a);
       else if (a === 'settings' || a === 'monitor' || a === 'errors') go(a);
+      else if (a === 'diag') { go('monitor'); runDiagnostic(); }
+      else if (a === 'info') { secCur = 'info'; go('settings'); }
       else if (a === 'reload') W.location.reload();
     };
   });
   m._dlg = 'cc';
+  m.className = 'sheet';
   $('.dlg', m).classList.add('ccw');
 }
 
@@ -2284,15 +2369,20 @@ PAGES.errors = {
 /* =========================================================
    Estado: reloj, red, volumen, energía
    ========================================================= */
+function dateText(d) { var w = DAYS[d.getDay()]; return w.charAt(0).toUpperCase() + w.slice(1) + ', ' + d.getDate() + ' de ' + MONTHS[d.getMonth()]; }
 function tick() {
   var d = new Date(), hh = d.getHours(), mm = pad2(d.getMinutes());
   var t = S.h24 ? pad2(hh) + ':' + mm : ((hh % 12) || 12) + ':' + mm + (hh < 12 ? ' a. m.' : ' p. m.');
   $('#clock').textContent = t;
+  $('#cdate').textContent = DAYS[d.getDay()].slice(0, 3).replace(/^./, function (c) { return c.toUpperCase(); }) + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3);
 }
 function netText(n) { return n.type === 'wifi' ? 'Wi‑Fi · ' + (n.ssid || 'conectado') : n.type === 'ethernet' ? 'Conectado por cable' : n.type === 'other' ? 'Conectado' : 'Sin conexión'; }
 function updateNet() {
   NET = J(call('getNet')) || { type: 'none' };
-  $('#net').innerHTML = NET.type === 'wifi' ? wifiIcon(NET.level) : ic(NET.type === 'none' ? 'netoff' : 'ethernet');
+  var n = $('#net');
+  n.innerHTML = NET.type === 'wifi' ? wifiIcon(NET.level) : ic(NET.type === 'none' ? 'netoff' : 'ethernet');
+  n.className = NET.type === 'none' ? 'off' : '';
+  n.title = netText(NET);
 }
 /* SMARTLIFE PERFORMANCE MODE: un interruptor general (S.fast) y opciones finas. */
 function lowBg() { return !!(S.fast || S.bgLow); }
@@ -2330,7 +2420,10 @@ function applyLook() {
   r.classList.toggle('th-noche', S.theme === 'noche');
   r.classList.toggle('th-solido', S.theme === 'solido');
   var a = S.accent, st = $('#accent');
-  st.textContent = '.ri.cur:before,.bar div,.tg.on,.brload{background:' + a + '}.card.moving{box-shadow:0 0 0 3px ' + a + '}';
+  // el acento elegido marca la selección y los indicadores (las superficies no cambian)
+  st.textContent = a.toLowerCase() === '#78bfb7' ? '' : '.ri.focus,.btn.focus,.ib.focus,.tab.focus,.sn.focus,#pop .mi.focus,.osd .ctl .ib.focus{background-color:' + a + ';border-color:' + a + '}' +
+    '.tab.focus{box-shadow:0 0 0 6px ' + a + '}.card.focus,.f.srow.focus,.field.focus{border-color:' + a + '}.card.focus{box-shadow:0 0 0 1px ' + a + ',0 14px 26px rgba(0,0,0,.45)}.f.focus{box-shadow:0 0 0 2px ' + a + '}' +
+    '.ri.cur:after,.tab.on:after,.sn.cur:before,.bar div,.mbar span,.brload:before{background-color:' + a + '}.tg.on .k{background-color:' + a + '}.tg.on{border-color:' + a + '}.hero .kick,.mark,.sn.cur svg.i{color:' + a + '}';
   applyScale();
 }
 function applyScale() {
@@ -2355,16 +2448,15 @@ function applyScale() {
    Arranque
    ========================================================= */
 function buildShell() {
-  var os = $('#os'), rail = '<span class="ri logo"><span class="badge-logo">' + ic('logo') + '</span></span>';
+  var os = $('#os'), rail = '<span class="ri logo"><span class="mark">' + ic('logo') + '</span><span class="wm"><b>LUMEN</b><small>SmartLife OS</small></span></span>';
   RAIL.forEach(function (r) { rail += '<button class="f ri" data-p="' + r[0] + '">' + ic(r[2]) + '<span class="lb">' + r[1] + '</span></button>'; });
-  os.innerHTML = '<div id="ambient"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div><div id="pages"></div>' +
-    '<div id="rail"><div class="rline"></div><div class="rbg fx"></div><div class="rlist">' + rail + '<span class="sp"></span>' +
-    '<div id="status"><span id="net"></span><b id="clock"></b></div>' +
+  os.innerHTML = '<div id="pages"></div>' +
+    '<div id="rail"><div class="rline"></div><div class="rlist">' + rail + '<span class="sp"></span>' +
+    '<div id="status"><span id="net"></span><span class="clk"><b id="clock"></b><span id="cdate"></span></span></div>' +
     '<button class="f ri" data-a="cc">' + ic('sliders') + '<span class="lb">Control</span></button>' +
     '<button class="f ri" data-a="power">' + ic('power') + '<span class="lb">Energía</span></button></div></div>' +
     '<div id="pop" hidden></div><div id="player" hidden></div><div id="modal" hidden></div><div id="toasts"></div>' +
-    '<div id="splash"><span class="badge-logo big">' + ic('logo') + '</span><b>SmartLife</b><small>Tu TV, más simple</small></div><style id="accent"></style>';
-  $$('.ri .lb').forEach(function (l) { l.classList.add('fx'); });
+    '<div id="splash"><span class="mark">' + ic('logo') + '</span><b>LUMEN</b><small>SmartLife OS 11.0</small></div><style id="accent"></style>';
   $$('.ri[data-p]').forEach(function (b) { b.onclick = function () {
     var p = b.getAttribute('data-p');
     if (p === 'tv') openSource('tv');
