@@ -449,8 +449,52 @@ html, body, #os { background: #0b1020; }
 .qa.heroCta { position: static; left: auto; top: auto; }
 .wl-d { text-transform: none; }
 
-/* v10 · pósters de películas */
-.c-poster { width: 150px; height: 222px; }
-.c-poster .pic { background-color: #222a4d; }
-.row .c-poster { margin-right: 16px; }
-.mvg .c-poster { margin: 0 14px 22px 0; }
+/* =========================================================
+   v11 · Centro de control, Monitor, Centro de errores, temas y ayudas
+   ========================================================= */
+/* temas de fondo */
+.th-noche, .th-noche #rail .rline { background: #05070f; }
+.th-noche #ambient { display: none; }
+.th-noche .card, .th-noche .srow, .th-noche .note { background-color: #10152a; }
+.th-solido #ambient { display: none; }
+.th-solido, .th-solido #rail .rline { background: #121622; }
+.th-solido .badge-logo, .th-solido .qa, .th-solido .logo { background-image: none !important; }
+/* botón del Centro de control en la barra superior */
+.ri[data-a="cc"] .lb { display: none; }
+.ri[data-a="cc"] { padding: 0; width: 46px; justify-content: center; }
+/* tablas clave-valor en diálogos */
+table.kv { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 15px; }
+table.kv td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.07); vertical-align: top; color: #c3c8d6; }
+table.kv td:first-child { color: #9aa1b5; width: 42%; }
+table.kv small { color: #8b93a8; }
+.dlg .meta { margin-bottom: 8px; }
+/* encabezados dentro de Ajustes */
+h4.shd { margin: 22px 4px 10px; font-size: 14px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: #a5b4fc; }
+h4.shd:first-child { margin-top: 0; }
+p.shp { color: #9aa1b5; margin: 0 0 14px 4px; max-width: 640px; font-size: 14px; }
+.se-nav p.shp { margin: 18px 0 0; max-width: 240px; }
+/* barras de uso */
+.mbar { display: block; width: 320px; height: 6px; margin-top: 8px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+.mbar span { display: block; height: 100%; background: #a5b4fc; }
+/* Centro de control */
+#modal .dlg.ccw { width: 980px; }
+.cc h3 { display: flex; align-items: center; margin-bottom: 16px; }
+.cc h3 svg.i { margin-right: 12px; }
+.ccg { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+.ccb { width: 450px; margin: 0 8px 16px; padding: 16px 18px; border-radius: 16px; background: #1d2236; }
+.ccb h5 { font-size: 13px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: #a5b4fc; margin-bottom: 8px; }
+.ccb p { margin: 0 0 10px; color: #dfe4f3; }
+.ccb .btn, .ccb .ib { margin: 4px 8px 0 0; }
+.ccb .btn.on { background: #f3f5fb; color: #0c0e14; }
+/* Centro de errores */
+.srow.er { width: 100%; text-align: left; align-items: flex-start; }
+.srow.er .l b { display: flex; align-items: center; }
+.srow.er .l b svg.i { width: 20px; height: 20px; margin-right: 8px; }
+.srow.er .hint { display: block; color: #a7f3d0; margin-top: 4px; }
+.srow.er small { color: #6b7390; }
+/* reproductor: separador antes del volumen */
+.osd .ctl .sep { display: inline-block; width: 24px; }
+/* depuración de navegación */
+#navdbg { position: absolute; left: 12px; bottom: 10px; z-index: 99; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.78); color: #a7f3d0; font: 13px monospace; pointer-events: none; }
+.dlg h3 + table.kv { margin-top: 12px; }
+.se-nav .mon-t, .se-nav .er-n { margin: 2px 0 16px 12px; color: #9aa1b5; font-size: 14px; }

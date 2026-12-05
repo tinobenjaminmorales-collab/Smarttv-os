@@ -68,6 +68,8 @@ final class Store {
             in.close();
             return new String(b, 0, off, "UTF-8");
         } catch (Exception e) {
+            // Sin catálogo guardado todavía (primer arranque) es lo normal; otro error se registra.
+            if (!(e instanceof java.io.FileNotFoundException)) Diag.log("tienda", "No se pudo leer el catálogo guardado", null, e);
             return "";
         }
     }
@@ -108,6 +110,7 @@ final class Store {
                             }
                             ok++;
                         } catch (Exception e) {
+                            Diag.log("tienda", "Fuente no disponible: " + Net.explain(e), null, null);
                             if (firstError == null) firstError = e;
                         }
                     }
@@ -124,11 +127,12 @@ final class Store {
                     fo.close();
                     act.sendEvent("store", "{\"state\":\"ready\",\"count\":" + all.length() + "}");
                 } catch (Exception e) {
+                    Diag.log("tienda", "No se pudo actualizar el catálogo: " + Net.explain(e), "Comprueba la conexión y vuelve a intentarlo.", e);
                     JSONObject o = new JSONObject();
                     try {
                         o.put("state", "error");
                         o.put("msg", Net.explain(e));
-                    } catch (Exception ignored) { }
+                    } catch (Exception je) { Diag.log("tienda", "refresh", null, je); }
                     act.sendEvent("store", o.toString());
                 } finally {
                     busy = false;

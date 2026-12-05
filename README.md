@@ -1,5 +1,10 @@
 # SmartLife OS · TV
 
+> **Versión 11.0** — Centro de control, Monitor del sistema, Centro de errores, modo rendimiento,
+> instalación de apps incluidas solo con tu permiso (con comprobación de integridad) y validación de
+> seguridad del puente nativo. Detalles en [CHANGELOG.md](CHANGELOG.md), [DOCUMENTATION.md](DOCUMENTATION.md),
+> [TEST_REPORT.md](TEST_REPORT.md) y [AUDIT_REPORT.md](AUDIT_REPORT.md).
+
 Interfaz de Smart TV para la **Smartlife SL-TV49LDSMT** (Android 4.4.4, 4 GB de almacenamiento).
 Sustituye la pantalla de inicio de la TV por una interfaz propia con barra lateral, banner destacado,
 filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se maneja con el mando.
@@ -10,7 +15,7 @@ filas de tarjetas, tienda de aplicaciones, navegador y reproductor. Todo se mane
 |---|---|
 | **Entradas de la TV** | Botones **TV / Cable, HDMI 1, HDMI 2, HDMI 3 y AV** en la primera fila de Inicio y en la barra lateral. Abren la app de TV del fabricante; en Ajustes → Entradas de TV puedes asignar a cada botón la pantalla exacta y probarla. |
 | **Barra lateral** | Buscar, Inicio, TV / Cable, Aplicaciones, Tienda, Navegador, Multimedia, Ajustes y Energía. Se despliega con nombres al entrar con ◀. |
-| **Inicio** | Banner destacado que rota solo (saludo, «Continuar» con la última app, Tienda, una foto tuya, Navegador). Pestañas *Para ti*, *Aplicaciones* y *Multimedia*. Filas: Recientes, Tus aplicaciones, Favoritos de la web, Fotos y vídeos, Recomendadas en la Tienda. |
+| **Inicio** | Panel de bienvenida con reloj y accesos rápidos (TV, YouTube, ElisWorld, Navegador). Pestañas *Para ti*, *Aplicaciones* y *Multimedia*. Filas: Entradas de la TV, Ver y escuchar, Recientes, Tus aplicaciones, Favoritos de la web, Fotos y vídeos, Recomendadas en la Tienda. |
 | **Tus aplicaciones** | Fila con el color de cada app (sacado de su icono). Al seleccionar una, crece y muestra su nombre. Con **OK mantenido** o **Menú**: Abrir, Mover (◀ ▶), Quitar de Inicio, Información de la app y Desinstalar. Las apps nuevas se añaden solas al final. |
 | **Aplicaciones** | Todas las apps instaladas, ordenables por A–Z, más usadas o recientes. |
 | **Tienda** | Sección Streaming arriba, fila «Para ver vídeos» (NewPipe, VLC y otros reproductores si hay versión compatible) y solo categorías útiles en una TV: vídeo y música, internet, juegos y lectura. Tres catálogos de apps gratuitas combinados (F-Droid, su archivo de versiones antiguas e IzzyOnDroid), **filtrados a las que funcionan en Android 4.4 y en el procesador de tu TV**. Categorías, búsqueda, ficha de cada app, descarga con progreso, instalación, actualizaciones y desinstalación. También instala .apk desde un USB o desde una dirección web. |

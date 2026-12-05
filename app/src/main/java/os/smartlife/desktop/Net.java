@@ -49,6 +49,7 @@ final class Net {
             ctx.init(null, new TrustManager[] { new Combined(system, extra) }, null);
             factory = new Tls12(ctx.getSocketFactory());
         } catch (Exception e) {
+            Diag.log("red", "No se pudieron cargar los certificados modernos; se usan los del sistema", "Algunas webs seguras pueden fallar.", e);
             factory = new Tls12(HttpsURLConnection.getDefaultSSLSocketFactory());
         }
     }
@@ -118,6 +119,7 @@ final class Net {
             java.security.cert.Certificate[] chain = c.getServerCertificates();
             return chain.length > 0 && java.util.Arrays.equals(chain[0].getEncoded(), leafFromWebView);
         } catch (Exception e) {
+            Diag.log("navegador", "No se pudo verificar el certificado de " + host, null, e);
             return false;
         } finally {
             if (c != null) c.disconnect();
@@ -158,6 +160,7 @@ final class Net {
             tmf.init(ks);
             return firstX509(tmf.getTrustManagers());
         } catch (Exception e) {
+            Diag.log("red", "No se pudieron leer los certificados incluidos", null, e);
             return null;
         }
     }

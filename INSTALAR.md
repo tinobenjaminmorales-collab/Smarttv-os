@@ -8,7 +8,7 @@ Abre este enlace en el móvil o en el ordenador. Siempre descarga la última ver
 
 **https://github.com/tinobenjaminmorales-collab/Smarttv-os/releases/latest/download/SmartLifeOS.apk**
 
-Se descarga un archivo llamado **SmartLifeOS.apk** (menos de 1 MB).
+Se descarga un archivo llamado **SmartLifeOS.apk** (unos 70 MB: trae Firefox 68 y SkyTube TV dentro).
 
 > El repositorio es privado: tienes que haber iniciado sesión en GitHub con tu cuenta para descargarlo.
 
@@ -37,6 +37,11 @@ Pulsa el botón **Inicio (🏠)** del mando. La TV pregunta qué usar: elige **S
 
 ¡Listo! A partir de ahora la TV arranca en SmartLife OS.
 
+## 6. (Opcional) Instala Firefox y SkyTube TV
+
+Vienen dentro de SmartLife, pero **no se instalan solos**. Cuando quieras: **Ajustes → Aplicaciones → Apps incluidas**
+(o en la Tienda) → **Instalar…**. Verás el tamaño y el espacio libre; SmartLife comprueba el archivo y Android te pide confirmar.
+
 ---
 
 ## Si algo falla
@@ -51,4 +56,10 @@ Pulsa el botón **Inicio (🏠)** del mando. La TV pregunta qué usar: elige **S
 
 ## Para actualizar
 
-Repite los pasos 1, 2 y 4 con el archivo nuevo: se instala encima y conserva tus ajustes.
+Repite los pasos 1, 2 y 4 con el archivo nuevo: se instala encima y conserva tus ajustes
+(la 11.0 convierte tus preferencias de la 10.x automáticamente y guarda una copia de seguridad).
+
+## Si algo no funciona en la TV
+
+Abre **Centro de control** (botón ☰ arriba a la derecha o tecla **Menú**) → **Errores**: ahí queda anotado qué falló
+y una posible solución. **Monitor → Diagnóstico** comprueba memoria, almacenamiento, red y archivos.

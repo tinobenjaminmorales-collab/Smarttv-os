@@ -64,11 +64,12 @@ public class MainActivity extends Activity {
                 try {
                     o.put("state", Intent.ACTION_MEDIA_MOUNTED.equals(a) ? "mounted" : "removed");
                     o.put("path", i.getData() != null ? i.getData().getPath() : "");
-                } catch (JSONException ignored) { }
+                } catch (JSONException e) { Diag.log("archivos", "Evento de USB", null, e); }
                 sendEvent("usb", o.toString());
             } else if (ConnectivityManager.CONNECTIVITY_ACTION.equals(a)) {
                 sendEvent("net", "");
             } else if (a.startsWith("android.intent.action.PACKAGE_")) {
+                if (Intent.ACTION_PACKAGE_ADDED.equals(a) && bridge != null && i.getData() != null) bridge.onPackageAdded(i.getData().getSchemeSpecificPart());
                 sendEvent("apps", "");
             }
         }
@@ -77,6 +78,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Diag.init(this);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
@@ -88,7 +90,8 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
-        s.setAllowFileAccessFromFileURLs(true);
+        // 11.0: la interfaz no lee archivos con XHR; solo los muestra con <img>/<video>.
+        s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setSupportZoom(false);
@@ -241,6 +244,7 @@ public class MainActivity extends Activity {
             in.close();
             pageNavJs = bo.toString("UTF-8");
         } catch (Exception e) {
+            Diag.log("navegador", "No se pudo cargar la navegación con el mando para webs", null, e);
             pageNavJs = "";
         }
         return pageNavJs;
@@ -274,7 +278,7 @@ public class MainActivity extends Activity {
                 if (line.length() > 0 && !line.startsWith("#")) s.add(line.toLowerCase(java.util.Locale.US));
             }
             r.close();
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("navegador", "No se pudo cargar la lista de bloqueo de anuncios", null, e); }
         adHosts = s;
         return s;
     }
@@ -306,7 +310,7 @@ public class MainActivity extends Activity {
             brTextZoom = o.optInt("text", 100);
             brCalm = o.optBoolean("calm", true);
             brNoJs = o.optBoolean("nojs", false);
-        } catch (JSONException ignored) { }
+        } catch (JSONException e) { Diag.log("navegador", "Ajustes del navegador inválidos", null, e); }
         runOnUiThread(new Runnable() {
             @Override
             public void run() { if (browser != null) applyBrowserSettings(); }
@@ -421,7 +425,7 @@ public class MainActivity extends Activity {
                 final Uri u = Uri.parse(error.getUrl());
                 final String host = u.getHost();
                 final int port = u.getPort() > 0 ? u.getPort() : 443;
-                final String key = host + ":" + java.util.Arrays.hashCode(leaf == null ? new byte[0] : leaf);
+                final String key = host + ":" + sha256(leaf);
                 synchronized (sslOk) { if (sslOk.contains(key)) { handler.proceed(); return; } }
                 new Thread(new Runnable() {
                     @Override
@@ -454,9 +458,24 @@ public class MainActivity extends Activity {
         root.addView(browser, new FrameLayout.LayoutParams(10, 10));
     }
 
+    /** Huella SHA-256 del certificado (clave de la caché de verificaciones). */
+    static String sha256(byte[] b) {
+        if (b == null) return "none";
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : d) sb.append(String.format(java.util.Locale.US, "%02x", x & 0xff));
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            Diag.log("navegador", "SHA-256 no disponible", null, e);
+            return "len" + b.length + ":" + java.util.Arrays.hashCode(b);
+        }
+    }
+
     private void reportSsl(String url) {
         JSONObject o = new JSONObject();
-        try { o.put("url", url); } catch (JSONException ignored) { }
+        try { o.put("url", url); } catch (JSONException e) { Diag.log("navegador", "reportSsl", null, e); }
+        Diag.add("navegador", "Conexión segura rechazada: " + (Uri.parse(url).getHost() == null ? "?" : Uri.parse(url).getHost()), "El certificado del sitio no es de confianza.");
         sendEvent("brssl", o.toString());
     }
 
@@ -468,7 +487,7 @@ public class MainActivity extends Activity {
             o.put("title", browser.getTitle());
             o.put("loading", loading);
             o.put("tv", tvMode);
-        } catch (JSONException ignored) { }
+        } catch (JSONException e) { Diag.log("navegador", "reportBrowser", null, e); }
         sendEvent("br", o.toString());
     }
 
@@ -602,7 +621,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        try { unregisterReceiver(receiver); } catch (Exception ignored) { }
+        try {
+            unregisterReceiver(receiver);
+        } catch (IllegalArgumentException e) {
+            // El receptor no estaba registrado (onCreate no terminó): no hay nada que liberar.
+        }
         if (browser != null) { browser.destroy(); browser = null; }
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

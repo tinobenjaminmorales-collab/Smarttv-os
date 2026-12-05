@@ -44,6 +44,17 @@ jobs:
           mkdir -p app/src/main/assets/bundled
           cp Firefox68.apk app/src/main/assets/bundled/firefox-68.apk
 
+      # Huellas SHA-256 de los APK incluidos: SmartLife no instala nada que no coincida.
+      - name: Generar el manifiesto de integridad
+        run: bash tools/bundle-manifest.sh
+
+      # Pruebas sin Android: validaciones del puente (Guard)
+      - name: Pruebas de Guard
+        run: |
+          mkdir -p build/gt
+          javac -d build/gt app/src/main/java/os/smartlife/desktop/Guard.java app/src/test/java/os/smartlife/desktop/GuardTest.java
+          java -cp build/gt os.smartlife.desktop.GuardTest
+
       # 2. SmartLife OS
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -58,11 +69,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: SmartLife OS 1.0.${{ github.run_number }}
+          name: SmartLife OS 11.0 (compilación ${{ github.run_number }})
           make_latest: true
           body: |
             ## Cómo instalarlo en la TV
-            1. Descarga **SmartLifeOS.apk** (abajo, en «Assets»). Ya incluye SkyTube TV: se instala desde la Tienda.
+            1. Descarga **SmartLifeOS.apk** (abajo, en «Assets»). Ya incluye Firefox 68 y SkyTube TV: se instalan cuando tú quieras, desde la Tienda o Ajustes → Aplicaciones (con confirmación y comprobación de integridad).
             2. Cópialo a un pendrive y conéctalo a la TV.
             3. Abre el pendrive con el gestor de archivos de la TV y elige SmartLifeOS.apk → Instalar.
             4. Pulsa el botón Inicio del mando y elige SmartLife OS → Siempre.

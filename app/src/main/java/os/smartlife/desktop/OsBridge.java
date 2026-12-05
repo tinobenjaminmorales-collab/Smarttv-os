@@ -25,6 +25,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
 import android.os.SystemClock;
+import android.util.DisplayMetrics;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
@@ -40,6 +41,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -71,6 +73,80 @@ public class OsBridge {
         act = a;
         pm = a.getPackageManager();
         Net.init(a);
+        new Thread(new Runnable() {
+            @Override
+            public void run() { trimCaches(20L * 1024 * 1024); }
+        }).start();
+    }
+
+    /* ======================== validación (Guard) ======================== */
+
+    /** Carpetas a las que la interfaz puede acceder: almacenamientos detectados (interno, USB, SD). */
+    private List<String> allowedRoots() {
+        List<String> r = new ArrayList<String>();
+        for (File f : scanRoots()) r.add(f.getAbsolutePath());
+        File ext = Environment.getExternalStorageDirectory();
+        if (ext != null) r.add(ext.getAbsolutePath());
+        return r;
+    }
+
+    private boolean pathOk(String path, String where) {
+        if (Guard.pathAllowed(path, allowedRoots())) return true;
+        Diag.log("seguridad", where + ": ruta fuera de los almacenamientos permitidos (" + Diag.shorten(path) + ")", null, null);
+        return false;
+    }
+
+    private boolean urlOk(String url, String where) {
+        if (Guard.publicHttpUrl(url)) return true;
+        Diag.log("seguridad", where + ": dirección rechazada (solo http/https públicos)", null, null);
+        return false;
+    }
+
+    /* ======================== diagnóstico (Error Center) ======================== */
+
+    @JavascriptInterface
+    public String diagList() { return Diag.list(); }
+
+    @JavascriptInterface
+    public void diagClear() { Diag.clear(); }
+
+    /** Errores de la interfaz (os.js). Se limita el tamaño para que no se pueda llenar el registro. */
+    @JavascriptInterface
+    public void diagLog(String cat, String msg) {
+        String c = cat == null ? "interfaz" : cat.replaceAll("[^a-zA-Z0-9áéíóúñ ]", "");
+        if (c.length() == 0 || c.length() > 20) c = "interfaz";
+        Diag.add(c, msg == null ? "" : msg, null);
+    }
+
+    /* ======================== cachés ======================== */
+
+    /** Recorta las cachés de iconos y miniaturas a un tamaño máximo, borrando lo más antiguo. */
+    void trimCaches(long max) {
+        List<File> all = new ArrayList<File>();
+        for (String d : new String[] { "icons", "thumbs" }) {
+            File[] l = new File(act.getCacheDir(), d).listFiles();
+            if (l != null) Collections.addAll(all, l);
+        }
+        long total = 0;
+        for (File f : all) total += f.length();
+        if (total <= max) return;
+        Collections.sort(all, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) { return Long.valueOf(a.lastModified()).compareTo(b.lastModified()); }
+        });
+        for (File f : all) {
+            if (total <= max * 3 / 4) break;
+            long len = f.length();
+            if (f.delete()) total -= len;
+        }
+    }
+
+    /** «Liberar memoria» (Ajustes → Rendimiento): suelta cachés y la página web oculta. Devuelve la RAM libre. */
+    @JavascriptInterface
+    public String freeMemory() {
+        freeForApp();
+        trimCaches(8L * 1024 * 1024);
+        return getSysInfo();
     }
 
     /* ======================== aplicaciones ======================== */
@@ -80,7 +156,12 @@ public class OsBridge {
         JSONArray out = new JSONArray();
         Set<String> seen = new HashSet<String>();
         java.util.Map<String, Long> installed = new java.util.HashMap<String, Long>();
-        try { for (PackageInfo pi : pm.getInstalledPackages(0)) installed.put(pi.packageName, pi.firstInstallTime); } catch (Exception ignored) { }
+        try { for (PackageInfo pi : pm.getInstalledPackages(0)) installed.put(pi.packageName, pi.firstInstallTime); } catch (Exception e) { Diag.log("apps", "No se pudo leer la fecha de instalación", null, e); }
+        // Apps que declaran un lanzador de TV (Leanback): pensadas para el mando.
+        Set<String> tv = new HashSet<String>();
+        Intent lb = new Intent(Intent.ACTION_MAIN);
+        lb.addCategory("android.intent.category.LEANBACK_LAUNCHER");
+        for (ResolveInfo r : pm.queryIntentActivities(lb, 0)) if (r.activityInfo != null) tv.add(r.activityInfo.packageName);
         String[] cats = { Intent.CATEGORY_LAUNCHER, "android.intent.category.LEANBACK_LAUNCHER" };
         for (String c : cats) {
             Intent i = new Intent(Intent.ACTION_MAIN);
@@ -97,8 +178,9 @@ public class OsBridge {
                     o.put("label", String.valueOf(r.loadLabel(pm)));
                     Long it = installed.get(ai.packageName);
                     if (it != null) o.put("inst", it);
+                    o.put("tv", tv.contains(ai.packageName));
                     out.put(o);
-                } catch (JSONException ignored) { }
+                } catch (JSONException e) { Diag.log("apps", "getApps", null, e); }
             }
         }
         return out.toString();
@@ -141,6 +223,7 @@ public class OsBridge {
             o.put("c", color);
             return o.toString();
         } catch (Exception e) {
+            Diag.log("apps", "No se pudo dibujar el icono de " + pkg, null, e);
             return "";
         }
     }
@@ -193,6 +276,7 @@ public class OsBridge {
             act.startActivity(i);
             return "ok";
         } catch (Exception e) {
+            Diag.log("apps", "No se pudo abrir " + pkg, "Puede que la app se haya desinstalado o esté desactivada.", e);
             return "error";
         }
     }
@@ -201,14 +285,14 @@ public class OsBridge {
     public void uninstallApp(String pkg) {
         try {
             act.startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("apps", "No se pudo abrir el desinstalador", null, e); }
     }
 
     @JavascriptInterface
     public void appDetails(String pkg) {
         try {
             act.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("apps", "No se pudo abrir la información de la app", null, e); }
     }
 
     /** Versiones instaladas, para saber en la Tienda qué está instalado o tiene actualización. */
@@ -217,7 +301,7 @@ public class OsBridge {
         JSONObject o = new JSONObject();
         try {
             for (PackageInfo p : pm.getInstalledPackages(0)) o.put(p.packageName, p.versionCode);
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("apps", "installedVersions", null, e); }
         return o.toString();
     }
 
@@ -232,11 +316,15 @@ public class OsBridge {
     @JavascriptInterface
     public void download(final String id, final String url, final String name) {
         cancelled.remove(id);
+        if (!urlOk(url, "download")) {
+            act.sendEvent("dl", "{\"id\":" + JSONObject.quote(id) + ",\"state\":\"error\",\"msg\":\"Dirección de descarga no permitida.\"}");
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SmartLife");
-                File out = new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                File out = new File(dir, Guard.safeName(name));
                 HttpURLConnection c = null;
                 try {
                     if (!dir.exists() && !dir.mkdirs()) throw new Exception("No se pudo crear la carpeta de descargas.");
@@ -268,13 +356,14 @@ public class OsBridge {
                     act.sendEvent("dl", o.toString());
                     if (out.getName().toLowerCase(Locale.US).endsWith(".apk")) installApk(out.getAbsolutePath());
                 } catch (Exception e) {
-                    if (out.exists()) out.delete();
+                    if (out.exists() && !out.delete()) Diag.log("descargas", "No se pudo borrar una descarga incompleta", null, null);
+                    if (!cancelled.containsKey(id)) Diag.log("descargas", "Descarga fallida: " + Net.explain(e), "Comprueba la conexión y el espacio libre.", e);
                     JSONObject o = new JSONObject();
                     try {
                         o.put("id", id);
                         o.put("state", "error");
                         o.put("msg", cancelled.containsKey(id) ? "Descarga cancelada." : Net.explain(e));
-                    } catch (JSONException ignored) { }
+                    } catch (JSONException je) { Diag.log("descargas", "download", null, je); }
                     act.sendEvent("dl", o.toString());
                 } finally {
                     if (c != null) c.disconnect();
@@ -289,12 +378,16 @@ public class OsBridge {
 
     @JavascriptInterface
     public void installApk(String path) {
+        // Siempre abre el instalador de Android: la persona confirma la instalación.
+        if (path == null || !path.toLowerCase(Locale.US).endsWith(".apk") || !pathOk(path, "installApk")) return;
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(Uri.fromFile(new File(path)), "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             act.startActivity(i);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            Diag.log("instalación", "No se pudo abrir el instalador de Android", "Activa «Orígenes desconocidos» en Ajustes → Seguridad.", e);
+        }
     }
 
     /** Busca instaladores .apk en Descargas, la memoria y los USB (en segundo plano). */
@@ -321,7 +414,7 @@ public class OsBridge {
                             o.put("ver", info.versionName);
                         }
                         arr.put(o);
-                    } catch (Exception ignored) { }
+                    } catch (Exception e) { Diag.log("archivos", "No se pudo leer un instalador", null, e); }
                 }
                 act.sendEvent("apks", arr.toString());
             }
@@ -349,7 +442,7 @@ public class OsBridge {
         try {
             JSONArray s = new JSONArray(getStorages());
             for (int i = 0; i < s.length(); i++) roots.add(new File(s.getJSONObject(i).getString("path")));
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("archivos", "No se pudieron leer los almacenamientos", null, e); }
         return roots;
     }
 
@@ -391,7 +484,7 @@ public class OsBridge {
                         o.put("s", f.length());
                         o.put("m", f.lastModified());
                         arr.put(o);
-                    } catch (JSONException ignored) { }
+                    } catch (JSONException je) { Diag.log("multimedia", "findMedia", null, je); }
                 }
                 act.sendEvent("media", arr.toString());
             }
@@ -401,6 +494,7 @@ public class OsBridge {
     /** Miniatura pequeña (máx. 320 px) de una foto o un vídeo, en JPEG. */
     @JavascriptInterface
     public void thumb(final String path, final String kind) {
+        if (!pathOk(path, "thumb")) { act.sendEvent("thumb", "{\"p\":" + JSONObject.quote(path == null ? "" : path) + "}"); return; }
         thumbs.execute(new Runnable() {
             @Override
             public void run() {
@@ -442,6 +536,8 @@ public class OsBridge {
                     }
                     act.sendEvent("thumb", r.toString());
                 } catch (Throwable t) {
+                    // Un archivo dañado no debe parar las demás miniaturas: se registra y se sigue.
+                    Diag.log("multimedia", "No se pudo crear la miniatura de " + new File(path).getName(), null, t);
                     act.sendEvent("thumb", "{\"p\":" + JSONObject.quote(path) + "}");
                 } finally {
                     if (b != null) b.recycle();
@@ -456,6 +552,11 @@ public class OsBridge {
     public String listDir(String path) {
         JSONObject res = new JSONObject();
         try {
+            if (!pathOk(path, "listDir")) {
+                res.put("ok", false);
+                res.put("error", "Esta carpeta no está permitida.");
+                return res.toString();
+            }
             File f = new File(path);
             File[] list = f.listFiles();
             if (list == null) {
@@ -478,10 +579,11 @@ public class OsBridge {
             res.put("ok", true);
             res.put("items", arr);
         } catch (Exception e) {
+            Diag.log("archivos", "No se pudo leer una carpeta", null, e);
             try {
                 res.put("ok", false);
                 res.put("error", "No se pudo leer la carpeta.");
-            } catch (JSONException ignored) { }
+            } catch (JSONException je) { Diag.log("archivos", "listDir", null, je); }
         }
         return res.toString();
     }
@@ -542,11 +644,12 @@ public class OsBridge {
             o.put("total", s.getBlockCountLong() * s.getBlockSizeLong());
             o.put("free", s.getAvailableBlocksLong() * s.getBlockSizeLong());
             arr.put(o);
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("archivos", "No se pudo leer el almacenamiento " + name, null, e); }
     }
 
     @JavascriptInterface
     public String openFile(String path) {
+        if (!pathOk(path, "openFile")) return "denied";
         try {
             String ext = extOf(path);
             String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
@@ -559,6 +662,7 @@ public class OsBridge {
         } catch (ActivityNotFoundException e) {
             return "noapp";
         } catch (Exception e) {
+            Diag.log("archivos", "No se pudo abrir " + new File(path).getName(), null, e);
             return "error";
         }
     }
@@ -566,14 +670,20 @@ public class OsBridge {
     /** Borra un archivo o una carpeta vacía. Devuelve "ok", "notempty" o "error". */
     @JavascriptInterface
     public String deleteFile(String path) {
+        if (!pathOk(path, "deleteFile")) return "denied";
         try {
             File f = new File(path);
+            // Nunca se borra la raíz de un almacenamiento.
+            for (String r : allowedRoots()) if (new File(r).getCanonicalPath().equals(f.getCanonicalPath())) return "denied";
             if (f.isDirectory()) {
                 String[] l = f.list();
                 if (l != null && l.length > 0) return "notempty";
             }
-            return f.delete() ? "ok" : "error";
+            if (f.delete()) return "ok";
+            Diag.log("archivos", "No se pudo borrar " + f.getName(), "Puede estar protegido contra escritura.", null);
+            return "error";
         } catch (Exception e) {
+            Diag.log("archivos", "No se pudo borrar un archivo", null, e);
             return "error";
         }
     }
@@ -586,43 +696,180 @@ public class OsBridge {
         try {
             String[] l = act.getAssets().list("bundled");
             if (l != null) for (String n : l) if (n.equals(name)) return "yes";
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("instalación", "No se pudo leer la lista de apps incluidas", null, e); }
         return "no";
     }
 
-    /** Copia el instalador incluido a Descargas/SmartLife y abre el instalador de Android. */
+    /** Huellas SHA-256 esperadas, generadas al compilar (assets/bundled/manifest.json). */
+    private JSONObject bundledManifest() {
+        try {
+            InputStream in = act.getAssets().open("bundled/manifest.json");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            return new JSONObject(bo.toString("UTF-8"));
+        } catch (Exception e) {
+            Diag.log("instalación", "Falta el manifiesto de integridad de las apps incluidas", null, e);
+            return new JSONObject();
+        }
+    }
+
+    private File bundledDir() {
+        return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SmartLife");
+    }
+
+    /**
+     * Datos para la ventana de confirmación: tamaño, espacio libre, app y versión incluidas,
+     * versión instalada y si hay huella de integridad. No instala nada.
+     */
+    @JavascriptInterface
+    public String bundledInfo(String name) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            if (!"yes".equals(hasBundled(name)) || "manifest.json".equals(name)) { o.put("msg", "No está incluida."); return o.toString(); }
+            JSONObject m = bundledManifest().optJSONObject(name);
+            o.put("verified", m != null && m.optString("sha256").length() == 64);
+            long size = m != null ? m.optLong("size", -1) : -1;
+            if (size < 0) {
+                android.content.res.AssetFileDescriptor fd = null;
+                try { fd = act.getAssets().openFd("bundled/" + name); size = fd.getLength(); }
+                catch (Exception e) { size = -1; } // comprimido dentro del APK: el tamaño no se conoce sin leerlo
+                finally { if (fd != null) fd.close(); }
+            }
+            o.put("size", size);
+            File d = bundledDir();
+            File probe = d.exists() ? d : Environment.getExternalStorageDirectory();
+            StatFs st = new StatFs(probe.getPath());
+            o.put("free", st.getAvailableBlocksLong() * st.getBlockSizeLong());
+            StatFs data = new StatFs(Environment.getDataDirectory().getPath());
+            o.put("freeData", data.getAvailableBlocksLong() * data.getBlockSizeLong());
+            if (m != null) {
+                o.put("pkg", m.optString("pkg"));
+                o.put("ver", m.optString("ver"));
+                o.put("code", m.optInt("code"));
+                try {
+                    PackageInfo pi = pm.getPackageInfo(m.optString("pkg"), 0);
+                    o.put("installed", pi.versionName == null ? "" : pi.versionName);
+                    o.put("installedCode", pi.versionCode);
+                } catch (PackageManager.NameNotFoundException e) {
+                    // No instalada: es el caso normal, no es un error.
+                }
+            }
+            o.put("busy", installing.containsKey(name));
+            o.put("ok", true);
+        } catch (Exception e) {
+            Diag.log("instalación", "No se pudo preparar la información de " + name, null, e);
+        }
+        return o.toString();
+    }
+
+    private final Map<String, Boolean> installing = new ConcurrentHashMap<String, Boolean>();
+    private final Map<String, String> pendingCopies = new ConcurrentHashMap<String, String>();
+
+    @JavascriptInterface
+    public void cancelInstall(String name) { if (installing.containsKey(name)) installing.put(name, Boolean.FALSE); }
+
+    private void instEvent(String name, String state, int pct, String msg) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("name", name);
+            o.put("state", state);
+            o.put("pct", pct);
+            if (msg != null) o.put("msg", msg);
+        } catch (JSONException e) { Diag.log("instalación", "instEvent", null, e); }
+        act.sendEvent("inst", o.toString());
+    }
+
+    /**
+     * Instalación manual de una app incluida, SIEMPRE iniciada por la persona:
+     * comprueba espacio, copia con progreso (cancelable), verifica la huella SHA-256,
+     * valida que el archivo sea la app esperada y abre el instalador de Android,
+     * donde la persona confirma. Nunca instala en silencio.
+     */
     @JavascriptInterface
     public void installBundled(final String name) {
+        if (name == null || "manifest.json".equals(name) || !"yes".equals(hasBundled(name))) { instEvent(String.valueOf(name), "error", 0, "Esta app no viene incluida."); return; }
+        if (installing.containsKey(name)) { instEvent(name, "error", 0, "Ya se está preparando esta instalación."); return; }
+        installing.put(name, Boolean.TRUE);
         new Thread(new Runnable() {
             @Override
             public void run() {
+                File out = null;
                 try {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SmartLife");
-                    if (!dir.exists()) dir.mkdirs();
-                    File out = new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                    JSONObject m = bundledManifest().optJSONObject(name);
+                    String want = m == null ? "" : m.optString("sha256");
+                    if (want.length() != 64) throw new IllegalStateException("No hay huella de integridad para comprobar el archivo.");
+                    long size = m.optLong("size", 0);
+                    File dir = bundledDir();
+                    if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("No se pudo crear la carpeta Descargas/SmartLife.");
+                    StatFs st = new StatFs(dir.getPath());
+                    long free = st.getAvailableBlocksLong() * st.getBlockSizeLong();
+                    if (size > 0 && free < size + 5L * 1024 * 1024) throw new IllegalStateException("No hay espacio suficiente: se necesitan " + (size / 1048576 + 5) + " MB.");
+                    StatFs data = new StatFs(Environment.getDataDirectory().getPath());
+                    if (size > 0 && data.getAvailableBlocksLong() * data.getBlockSizeLong() < size * 2) throw new IllegalStateException("Poco espacio en la memoria del sistema para instalar (se necesitan unos " + (size * 2 / 1048576) + " MB).");
+                    out = new File(dir, Guard.safeName(name));
+                    MessageDigest md = MessageDigest.getInstance("SHA-256");
                     InputStream in = act.getAssets().open("bundled/" + name);
                     FileOutputStream fo = new FileOutputStream(out);
                     byte[] buf = new byte[65536];
+                    long done = 0, last = 0;
                     int n;
-                    while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
-                    fo.close();
-                    in.close();
-                    // Con root se instala sin preguntar; sin root, Android pide una confirmación.
-                    if (!silentInstall(out.getAbsolutePath())) installApk(out.getAbsolutePath());
+                    try {
+                        while ((n = in.read(buf)) > 0) {
+                            if (Boolean.FALSE.equals(installing.get(name))) throw new InterruptedException("cancel");
+                            fo.write(buf, 0, n);
+                            md.update(buf, 0, n);
+                            done += n;
+                            long now = SystemClock.uptimeMillis();
+                            if (now - last > 300) { last = now; instEvent(name, "copy", size > 0 ? (int) (done * 100 / size) : 0, null); }
+                        }
+                    } finally {
+                        fo.close();
+                        in.close();
+                    }
+                    instEvent(name, "verify", 100, null);
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : md.digest()) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+                    if (!hex.toString().equalsIgnoreCase(want)) throw new IllegalStateException("El archivo no supera la comprobación de integridad (SHA-256).");
+                    PackageInfo info = pm.getPackageArchiveInfo(out.getAbsolutePath(), 0);
+                    if (info == null) throw new IllegalStateException("El archivo no es un instalador válido.");
+                    String wantPkg = m.optString("pkg");
+                    if (wantPkg.length() > 0 && !wantPkg.equals(info.packageName)) throw new IllegalStateException("El instalador no corresponde a la app esperada.");
+                    try {
+                        PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
+                        if (cur.versionCode >= info.versionCode) {
+                            if (!out.delete()) Diag.log("instalación", "No se pudo borrar la copia temporal", null, null);
+                            instEvent(name, "already", 100, "Ya está instalada (versión " + cur.versionName + ").");
+                            return;
+                        }
+                    } catch (PackageManager.NameNotFoundException e) {
+                        // No instalada todavía: se sigue.
+                    }
+                    pendingCopies.put(info.packageName, out.getAbsolutePath());
+                    instEvent(name, "confirm", 100, null);
+                    installApk(out.getAbsolutePath());
+                } catch (InterruptedException e) {
+                    if (out != null && out.exists() && !out.delete()) Diag.log("instalación", "No se pudo borrar la copia cancelada", null, null);
+                    instEvent(name, "cancelled", 0, "Instalación cancelada.");
                 } catch (Exception e) {
-                    act.sendEvent("dl", "{\"id\":\"bundled\",\"state\":\"error\",\"msg\":\"No se pudo preparar la instalación.\"}");
+                    if (out != null && out.exists() && !out.delete()) Diag.log("instalación", "No se pudo borrar una copia dañada", null, null);
+                    String msg = e instanceof IllegalStateException ? e.getMessage() : "No se pudo preparar la instalación.";
+                    Diag.log("instalación", name + ": " + msg, "Comprueba el espacio libre e inténtalo otra vez.", e instanceof IllegalStateException ? null : e);
+                    instEvent(name, "error", 0, msg);
+                } finally {
+                    installing.remove(name);
                 }
             }
         }).start();
     }
 
-    private boolean silentInstall(String path) {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[] { "su", "-c", "pm install -r '" + path.replace("'", "") + "'" });
-            return p.waitFor() == 0;
-        } catch (Exception e) {
-            return false;
-        }
+    /** Lo llama MainActivity cuando Android instala un paquete: se borra la copia temporal del instalador. */
+    void onPackageAdded(String pkg) {
+        String p = pkg == null ? null : pendingCopies.remove(pkg);
+        if (p != null && !new File(p).delete()) Diag.log("instalación", "No se pudo borrar el instalador copiado", null, null);
     }
 
     /* ======================== red, sonido y sistema ======================== */
@@ -649,7 +896,7 @@ public class OsBridge {
             } else {
                 o.put("type", "other");
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("red", "No se pudo leer el estado de la red", null, e); }
         return o.toString();
     }
 
@@ -660,14 +907,15 @@ public class OsBridge {
         try {
             o.put("cur", am.getStreamVolume(AudioManager.STREAM_MUSIC));
             o.put("max", am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-        } catch (JSONException ignored) { }
+        } catch (JSONException e) { Diag.log("sonido", "getVolume", null, e); }
         return o.toString();
     }
 
     @JavascriptInterface
     public void setVolume(int v) {
         AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, v)), AudioManager.FLAG_SHOW_UI);
     }
 
     @JavascriptInterface
@@ -680,12 +928,13 @@ public class OsBridge {
         else if ("apps".equals(which)) a = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS;
         else if ("security".equals(which)) a = Settings.ACTION_SECURITY_SETTINGS;
         else if ("display".equals(which)) a = Settings.ACTION_DISPLAY_SETTINGS;
+        else if ("storage".equals(which)) a = Settings.ACTION_INTERNAL_STORAGE_SETTINGS;
         try {
             act.startActivity(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             try {
                 act.startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored) { }
+            } catch (Exception e2) { Diag.log("sistema", "No se pudieron abrir los Ajustes de Android", null, e2); }
         }
     }
 
@@ -706,7 +955,41 @@ public class OsBridge {
             o.put("ramAvail", mi.availMem);
             o.put("heap", am.getMemoryClass());
             o.put("uptime", SystemClock.elapsedRealtime());
-        } catch (JSONException ignored) { }
+            o.put("lowMem", mi.lowMemory);
+            o.put("threshold", mi.threshold);
+            // Pantalla real (sin barras) — API 17+.
+            DisplayMetrics dm = new DisplayMetrics();
+            act.getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+            o.put("w", dm.widthPixels);
+            o.put("h", dm.heightPixels);
+            o.put("dpi", dm.densityDpi);
+            o.put("density", (double) dm.density);
+            StatFs data = new StatFs(Environment.getDataDirectory().getPath());
+            o.put("dataTotal", data.getBlockCountLong() * data.getBlockSizeLong());
+            o.put("dataFree", data.getAvailableBlocksLong() * data.getBlockSizeLong());
+            File ext = Environment.getExternalStorageDirectory();
+            if (ext != null && ext.isDirectory()) {
+                StatFs es = new StatFs(ext.getPath());
+                o.put("extTotal", es.getBlockCountLong() * es.getBlockSizeLong());
+                o.put("extFree", es.getAvailableBlocksLong() * es.getBlockSizeLong());
+            }
+            o.put("appHeapUsed", Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
+            o.put("appHeapMax", Runtime.getRuntime().maxMemory());
+            o.put("diag", Diag.count());
+            try {
+                PackageInfo me = pm.getPackageInfo(act.getPackageName(), 0);
+                o.put("appVer", me.versionName);
+                o.put("appCode", me.versionCode);
+            } catch (PackageManager.NameNotFoundException e) {
+                Diag.log("sistema", "No se pudo leer la versión de SmartLife", null, e);
+            }
+            long cache = 0;
+            for (String d : new String[] { "icons", "thumbs" }) {
+                File[] l = new File(act.getCacheDir(), d).listFiles();
+                if (l != null) for (File f : l) cache += f.length();
+            }
+            o.put("cache", cache);
+        } catch (Exception e) { Diag.log("sistema", "getSysInfo", null, e); }
         return o.toString();
     }
 
@@ -785,7 +1068,7 @@ public class OsBridge {
                     out.add(o);
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("tv", "No se pudieron listar las apps de TV", null, e); }
         Collections.sort(out, new Comparator<JSONObject>() {
             @Override
             public int compare(JSONObject a, JSONObject b) { return b.optInt("score") - a.optInt("score"); }
@@ -811,7 +1094,7 @@ public class OsBridge {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 act.startActivity(i);
                 return "ok:" + pm.getApplicationLabel(pm.getApplicationInfo(k[0], 0));
-            } catch (Exception ignored) { }
+            } catch (Exception e) { Diag.log("tv", "No se pudo abrir " + k[0], null, e); }
         }
         try {
             JSONArray c = new JSONArray(tvApps(""));
@@ -824,7 +1107,7 @@ public class OsBridge {
                 act.startActivity(i);
                 return "ok:" + o.getString("app");
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Diag.log("tv", "No se encontró la app de TV", "Elige la pantalla en Ajustes → Entradas.", e); }
         return "none";
     }
 
@@ -835,6 +1118,11 @@ public class OsBridge {
      */
     @JavascriptInterface
     public void injectKey(final int code) {
+        if (!Guard.keyAllowed(code)) {
+            Diag.log("seguridad", "injectKey: tecla " + code + " no permitida", null, null);
+            act.sendEvent("key", "error");
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -842,6 +1130,7 @@ public class OsBridge {
                     new android.app.Instrumentation().sendKeyDownUpSync(code);
                     act.sendEvent("key", "ok");
                 } catch (Throwable t) {
+                    Diag.log("tv", "La TV no aceptó la tecla simulada " + code, "Usa el botón Fuente/Input del mando.", t);
                     act.sendEvent("key", "error");
                 }
             }
@@ -851,6 +1140,10 @@ public class OsBridge {
     /** Descarga un texto (por ejemplo, el catálogo de películas) en segundo plano; llega como evento "fetch". */
     @JavascriptInterface
     public void fetchText(final String id, final String url) {
+        if (!urlOk(url, "fetchText")) {
+            act.sendEvent("fetch", "{\"id\":" + JSONObject.quote(id) + ",\"ok\":false,\"msg\":\"Dirección no permitida.\"}");
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -863,8 +1156,9 @@ public class OsBridge {
                     } catch (Exception e) {
                         o.put("ok", false);
                         o.put("msg", Net.explain(e));
+                        Diag.log("red", "Descarga de datos fallida: " + Net.explain(e), null, null);
                     }
-                } catch (JSONException ignored) { }
+                } catch (JSONException e) { Diag.log("red", "fetchText", null, e); }
                 act.sendEvent("fetch", o.toString());
             }
         }).start();
@@ -872,7 +1166,7 @@ public class OsBridge {
 
     /** Dirección local para reproducir o mostrar algo de internet con la conexión segura de SmartLife. */
     @JavascriptInterface
-    public String proxyUrl(String url) { return StreamProxy.url(url); }
+    public String proxyUrl(String url) { return urlOk(url, "proxyUrl") ? StreamProxy.url(url) : ""; }
 
     /** Antes de abrir Firefox: SmartLife suelta su navegador interno y memoria para que Firefox vaya más rápido. */
     @JavascriptInterface
@@ -881,7 +1175,10 @@ public class OsBridge {
         act.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (act.web != null) { act.web.clearCache(false); act.web.freeMemory(); }
+                if (act.web != null) {
+                    act.web.clearCache(false);
+                    try { act.web.freeMemory(); } catch (Throwable t) { Diag.log("sistema", "freeMemory no disponible", null, t); }
+                }
                 System.gc();
             }
         });
@@ -903,6 +1200,7 @@ public class OsBridge {
             act.startActivity(i);
             return "ok";
         } catch (Exception e) {
+            Diag.log("navegador", "No se pudo abrir el enlace en " + pkg, null, e);
             return "error";
         }
     }
@@ -911,12 +1209,19 @@ public class OsBridge {
     @JavascriptInterface
     public String launchActivity(String pkg, String cls) {
         try {
+            // Solo pantallas que la app ofrece a otras apps (exportadas y activas).
+            ActivityInfo ai = pm.getActivityInfo(new ComponentName(pkg, cls), 0);
+            if (!ai.exported || !ai.enabled) {
+                Diag.log("seguridad", "launchActivity: pantalla no pública " + cls, null, null);
+                return "error";
+            }
             Intent i = new Intent(Intent.ACTION_MAIN);
             i.setComponent(new ComponentName(pkg, cls));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             act.startActivity(i);
             return "ok";
         } catch (Exception e) {
+            Diag.log("tv", "No se pudo abrir la pantalla asignada", "Vuelve a elegirla en Ajustes → Entradas.", e);
             return "error";
         }
     }
@@ -924,7 +1229,16 @@ public class OsBridge {
     /* ======================== navegador ======================== */
 
     @JavascriptInterface
-    public void browserGo(String url) { act.browserGo(url); }
+    public void browserGo(String url) {
+        if (url == null) return;
+        String l = url.trim().toLowerCase(Locale.US);
+        // El navegador solo abre webs: nunca archivos locales ni javascript:.
+        if (!l.startsWith("http://") && !l.startsWith("https://") && !l.startsWith("about:blank")) {
+            Diag.log("seguridad", "browserGo: esquema no permitido", null, null);
+            return;
+        }
+        act.browserGo(url);
+    }
 
     @JavascriptInterface
     public void browserShow(int x, int y, int w, int h) { act.browserShow(x, y, w, h); }
