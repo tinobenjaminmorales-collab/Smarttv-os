@@ -8,7 +8,7 @@ Abre este enlace en el móvil o en el ordenador. Siempre descarga la última ver
 
 **https://github.com/tinobenjaminmorales-collab/Smarttv-os/releases/latest/download/SmartLifeOS.apk**
 
-Se descarga un archivo llamado **SmartLifeOS.apk** (unos 70 MB: trae Firefox 68 y SkyTube TV dentro).
+Se descarga un archivo llamado **SmartLifeOS.apk** (unos 56 MB: trae Firefox 68 y SkyTube TV dentro).
 
 > El repositorio es privado: tienes que haber iniciado sesión en GitHub con tu cuenta para descargarlo.
 

@@ -18,7 +18,7 @@ respuestas de Android pero **no** las sustituye.
 |---|---|---|
 | Las 7 clases Java compilan contra las clases reales de Android 4.4 (API 19) | `javac` + `android-all-4.4_r1` | Verificado |
 | `os.js` y `pagenav.js` son ES5 válido (sin `let`, `const`, flechas…) | `acorn --ecma5` | Verificado |
-| APK firmado generado por Gradle en GitHub Actions | GitHub Actions (ver §5) | Ver §5 |
+| APK firmado generado por Gradle en GitHub Actions | GitHub Actions (ver §5) | Verificado |
 
 ## 2. Pruebas unitarias de `Guard` (sin Android)
 
@@ -74,7 +74,13 @@ las categorías de Ajustes; tema Noche; prueba DRM; confirmación de instalació
 
 ## 5. Compilación en CI
 
-Se completa al terminar la compilación de GitHub Actions (ver la sección añadida al final).
+Compilación 47466106207 (commit `8cd8ad1`, release `v1.0.36`): **todos los pasos correctos** — Verificado.
+SkyTube TV compilado, Firefox 68.11.0 descargado de Mozilla, manifiesto de integridad generado, pruebas de
+`Guard` superadas en CI, `SmartLifeOS.apk` firmado (55,8 MB).
+
+Comprobado sobre el APK publicado: contiene `firefox-68.apk` (org.mozilla.firefox 68.11.0), `skytube-tv.apk`
+(free.rm.skytube.tv 3.005) y `manifest.json`; el SHA-256 de cada APK incluido coincide con el del manifiesto,
+y `os.js` empaquetado es el de la 11.0 — Verificado.
 
 ## 6. Inspeccionado estáticamente (compila, no ejecutado en Android)
 
